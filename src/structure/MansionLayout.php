@@ -628,6 +628,7 @@ final class MansionLayout{
 			[self::SOUTH, self::WEST] => $this->add($name, $e + 7, $up, $s, 1),
 			[self::NORTH, self::WEST] => $this->add($name, $e + 7, $up, $s + 6, 1, true),
 			[self::NORTH, self::EAST] => $this->add($name, $e + 1, $up, $s + 6, 3),
+			default => throw new \LogicException("Unexpected mansion room directions"),
 		};
 	}
 
@@ -642,6 +643,7 @@ final class MansionLayout{
 			[self::SOUTH, self::EAST] => [1, -8, 1, false],
 			[self::WEST, self::NORTH] => [15, 6, 2, null],
 			[self::WEST, self::SOUTH] => [15, 0, 0, true],
+			default => throw new \LogicException("Unexpected mansion room directions"),
 		};
 		$this->add($name, $e + $de, $up, $s + $ds, $turns, $mirror);
 	}
