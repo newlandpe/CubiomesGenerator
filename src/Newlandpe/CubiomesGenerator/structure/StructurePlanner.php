@@ -68,11 +68,16 @@ final class StructurePlanner{
 				"pillager_outpost" => $this->outpost($random, $x, $z),
 				"trail_ruins" => $this->trailRuins($random, $x, $z),
 				"ancient_city" => $this->ancientCity($random, $x, $z),
+				"trial_chambers" => $this->trialChambers($random, $x, $z),
 				"igloo" => $this->igloo($random, $x, $z),
 				"shipwreck" => $this->shipwreck($random, $x, $z),
 				"ocean_ruin" => $this->oceanRuin($random, $x, $z),
 				"ruined_portal" => $this->ruinedPortal($random, $x, $z),
+				"ruined_portal_n" => $this->ruinedPortalNether($random, $x, $z),
 				"mansion" => $this->mansion($random, $x, $z),
+				"bastion" => $this->bastion($random, $x, $z),
+				"nether_fossil" => $this->netherFossil($random, $x, $z),
+				"end_city" => $this->endCity($x, $z),
 				"fossil" => $this->fossil($random, $structure, false),
 				"deep_fossil" => $this->fossil($random, $structure, true),
 				"coral" => $this->coral($random, $x, $z),
@@ -140,14 +145,27 @@ final class StructurePlanner{
 			default => "plains",
 		};
 		$variant = $this->native->getStructureVariant("village", $x, $z);
-		$pool = [];
-		if($variant !== null && $variant["abandoned"]){
-			$pool = $this->library->pool("village/$style/zombie/town_centers");
+		$start = null;
+		if($variant !== null){
+			$centerName = match($style){
+				"plains" => $variant["start"] === 0 ? "plains_fountain_01" : "plains_meeting_point_{$variant["start"]}",
+				default => "{$style}_meeting_point_{$variant["start"]}",
+			};
+			if($variant["abandoned"]){
+				$start = $this->library->template("village/$style/zombie/town_centers/$centerName");
+			}
+			$start ??= $this->library->template("village/$style/town_centers/$centerName");
 		}
-		if($pool === []){
-			$pool = $this->library->pool("village/$style/town_centers");
+		if($start === null){
+			$pool = [];
+			if($variant !== null && $variant["abandoned"]){
+				$pool = $this->library->pool("village/$style/zombie/town_centers");
+			}
+			if($pool === []){
+				$pool = $this->library->pool("village/$style/town_centers");
+			}
+			$start = $this->pick($random, $pool);
 		}
-		$start = $this->pick($random, $pool);
 		if($start === null){
 			return [];
 		}
@@ -227,6 +245,160 @@ final class StructurePlanner{
 		return $this->buried($random, $start?->rotated($random->nextBoundedInt(4)), $x, -51, $z, 116, 7);
 	}
 
+	/** @return list<PlacedPiece> */
+	private function trialChambers(Random $random, int $x, int $z) : array{
+		$start = $this->library->template("trial_chambers/corridor/end_1")
+			?? $this->pick($random, $this->library->pool("trial_chambers/corridor"));
+		if($start === null){
+			return [];
+		}
+		return $this->buried($random, $start->rotated($random->nextBoundedInt(4)), $x, -20, $z, 88, 6);
+	}
+
+	/** @return list<PlacedPiece> */
+	private function bastion(Random $random, int $x, int $z) : array{
+		$variant = $this->native->getStructureVariant("bastion", $x, $z);
+		$startIdx = $variant !== null ? $variant["start"] : $random->nextBoundedInt(4);
+		$startName = match($startIdx){
+			0 => "bastion/units/air_base",
+			1 => "bastion/hoglin_stable/air_base",
+			2 => "bastion/treasure/big_air_full",
+			default => "bastion/bridge/starting_pieces/entrance_base",
+		};
+		$start = $this->library->template($startName);
+		if($start === null){
+			return [];
+		}
+		$rot = $variant !== null ? ($variant["rotation"] & 3) : $random->nextBoundedInt(4);
+		$start = $start->rotated($rot);
+		$assembler = new JigsawAssembler($this->library, $random, $this->surface(...), $x + 8, $z + 8, 64, 6, false);
+		$raw = $assembler->assemble($start, $x + 8 - ($start->sizeX >> 1), 33, $z + 8 - ($start->sizeZ >> 1));
+		if($raw === []){
+			return [];
+		}
+
+		$allChests = $this->collectChests("bastion", $x, $z);
+		$assigned = [];
+		$perPiece = [];
+		foreach($raw as $i => $p){
+			$perPiece[$i] = [];
+			foreach($allChests as $ci => $chest){
+				if($chest["x"] >= $p["x"] && $chest["x"] < $p["x"] + $p["template"]->sizeX
+					&& $chest["z"] >= $p["z"] && $chest["z"] < $p["z"] + $p["template"]->sizeZ){
+					$perPiece[$i][] = $chest;
+					$assigned[$ci] = true;
+				}
+			}
+		}
+		$unmatched = [];
+		foreach($allChests as $ci => $chest){
+			if(!isset($assigned[$ci])){
+				$unmatched[] = $chest;
+			}
+		}
+		if($unmatched !== []){
+			foreach($raw as $i => $p){
+				$hasChest = false;
+				foreach($p["template"]->tileBlocks as $block){
+					if($block instanceof \pocketmine\block\Chest){
+						$hasChest = true;
+						break;
+					}
+				}
+				if($hasChest){
+					foreach($unmatched as $chest){
+						$perPiece[$i][] = $chest;
+					}
+					break;
+				}
+			}
+		}
+
+		$pieces = [];
+		foreach($raw as $i => $p){
+			$pieces[] = new PlacedPiece($p["template"], $p["x"], $p["y"], $p["z"], 0, null, $perPiece[$i]);
+		}
+		return $pieces;
+	}
+
+	/** @return list<PlacedPiece> */
+	private function netherFossil(Random $random, int $x, int $z) : array{
+		$variant = $this->native->getStructureVariant("nether_fossil", $x, $z);
+		$idx = 1 + ($variant !== null ? ($variant["start"] % 14) : $random->nextBoundedInt(14));
+		$template = $this->library->template("nether_fossils/fossil_$idx");
+		if($template === null){
+			return [];
+		}
+		$rot = $variant !== null ? ($variant["rotation"] & 3) : $random->nextBoundedInt(4);
+		$px = $x + ($variant !== null ? $variant["x"] : $random->nextBoundedInt(16));
+		$pz = $z + ($variant !== null ? $variant["z"] : $random->nextBoundedInt(16));
+		$py = max(32, min(108, $variant !== null ? $variant["y"] : (34 + $random->nextBoundedInt(60))));
+		return [new PlacedPiece($template->rotated($rot), $px, $py, $pz)];
+	}
+
+	/** @return list<PlacedPiece> */
+	private function ruinedPortalNether(Random $random, int $x, int $z) : array{
+		$variant = $this->native->getStructureVariant("ruined_portal_n", $x, $z);
+		if($variant !== null){
+			$giant = $variant["giant"];
+			$idx = $giant ? max(1, min(3, $variant["start"])) : max(1, min(10, $variant["start"]));
+			$rotation = $variant["rotation"] & 3;
+			$mirror = $variant["mirror"];
+		}else{
+			$giant = $random->nextFloat() < 0.05;
+			$idx = $giant ? (1 + $random->nextBoundedInt(3)) : (1 + $random->nextBoundedInt(10));
+			$rotation = $random->nextBoundedInt(4);
+			$mirror = $random->nextFloat() >= 0.5;
+		}
+		$template = $this->library->template("ruined_portal/" . ($giant ? "giant_portal_$idx" : "portal_$idx"));
+		if($template === null){
+			return [];
+		}
+		if($mirror){
+			$template = $template->mirrored(false);
+		}
+		$template = $template->rotated($rotation);
+		$px = $x + 8 - ($template->sizeX >> 1);
+		$pz = $z + 8 - ($template->sizeZ >> 1);
+		$py = max(32, min(100, $this->surface($x + 8, $z + 8)));
+		return [new PlacedPiece($template, $px, $py, $pz, PlacedPiece::CLEAR, VanillaBlocks::NETHERRACK()->getStateId(), $this->collectChests("ruined_portal_n", $x, $z))];
+	}
+
+	/** @return list<PlacedPiece> */
+	private function endCity(int $x, int $z) : array{
+		$ground = $this->surface($x + 8, $z + 8);
+		if($ground < 50){
+			return [];
+		}
+		$nativePieces = $this->native->getStructurePieces("end_city", $x, $z, 256);
+		if($nativePieces === []){
+			return [];
+		}
+		$ox = $x + 8;
+		$oz = $z + 8;
+		$pieces = [];
+		foreach($nativePieces as $p){
+			$template = $this->library->template("endcity/{$p["name"]}");
+			if($template === null){
+				continue;
+			}
+			$rot = $p["rotation"] & 3;
+			$template = $template->rotated($rot);
+			$px = ($rot === 1 || $rot === 2) ? $p["x"] - $template->sizeX + 1 : $p["x"];
+			$pz = ($rot === 2 || $rot === 3) ? $p["z"] - $template->sizeZ + 1 : $p["z"];
+			$py = $ground + $p["y"];
+			if(abs($px - $ox) > 96 || abs($px + $template->sizeX - $ox) > 96
+				|| abs($pz - $oz) > 96 || abs($pz + $template->sizeZ - $oz) > 96){
+				continue;
+			}
+			if($py < 1 || $py + $template->sizeY > 127){
+				continue;
+			}
+			$pieces[] = new PlacedPiece($template, $px, $py, $pz, 0, null, $p["chests"]);
+		}
+		return $pieces;
+	}
+
 	private function igloo(Random $random, int $x, int $z) : array{
 		$variant = $this->native->getStructureVariant("igloo", $x, $z);
 		$basement = $variant !== null ? $variant["basement"] : ($random->nextBoundedInt(2) === 0);
@@ -295,14 +467,29 @@ final class StructurePlanner{
 	}
 
 	private function shipwreck(Random $random, int $x, int $z) : array{
-		$ships = $this->library->pool("shipwreck");
 		$beached = $this->surface($x + 8, $z + 8) >= self::SEA_LEVEL - 2;
-		if($beached){
-			$ships = array_values(array_filter($ships, static fn(string $n) => !str_contains($n, "upsidedown")));
-		}
 		$variant = $this->native->getStructureVariant("shipwreck", $x, $z);
 		$rotation = $variant !== null ? ($variant["rotation"] & 3) : null;
-		return $this->single($random, $this->pick($random, $ships), $x, $z, $beached ? 3 : 1, PlacedPiece::FLOOD, false, $rotation, $this->collectChests("shipwreck", $x, $z));
+		$nativePieces = $this->native->getStructurePieces("shipwreck", $x, $z);
+		$template = null;
+		$chests = [];
+		if($nativePieces !== []){
+			$pieceName = $nativePieces[0]["name"];
+			$chests = $nativePieces[0]["chests"];
+			if(str_starts_with($pieceName, "shipwreck/")){
+				$short = substr($pieceName, 10);
+				$template = $this->library->template("shipwreck/$short")
+					?? $this->library->template("shipwreck/" . str_replace("_", "", $short));
+			}
+		}
+		if($template === null){
+			$ships = $this->library->pool("shipwreck");
+			if($beached){
+				$ships = array_values(array_filter($ships, static fn(string $n) => !str_contains($n, "upsidedown")));
+			}
+			$template = $this->pick($random, $ships);
+		}
+		return $this->single($random, $template, $x, $z, $beached ? 3 : 1, PlacedPiece::FLOOD, false, $rotation, $chests);
 	}
 
 	private function oceanRuin(Random $random, int $x, int $z) : array{

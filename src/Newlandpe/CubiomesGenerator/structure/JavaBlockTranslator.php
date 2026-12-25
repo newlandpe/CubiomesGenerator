@@ -72,7 +72,7 @@ final class JavaBlockTranslator{
 		"tall_seagrass" => "water", "bubble_column" => "water", "sea_grass" => "water",
 		"dripstone_block" => "stone", "rooted_dirt" => "dirt", "suspicious_sand" => "sand",
 		"suspicious_gravel" => "gravel", "infested_stone" => "infested_stone",
-		"decorated_pot" => "flower_pot",
+		"decorated_pot" => "flower_pot", "amethyst_block" => "amethyst",
 	];
 
 	/** @var array<string, Block|false> */
@@ -359,6 +359,9 @@ final class JavaBlockTranslator{
 		}
 		if(isset($p["hanging"]) && method_exists($block, "setHanging")){
 			$block->setHanging($p["hanging"] === "true");
+		}
+		if(isset($p["eye"]) && method_exists($block, "setEye")){
+			$block->setEye($p["eye"] === "true");
 		}
 		if(isset($p["lit"]) && method_exists($block, "setLit")){
 			$block->setLit($p["lit"] === "true");
