@@ -18,3 +18,7 @@ tests/server/run.sh /path/to/php /path/to/PocketMine-MP.phar [work-directory]
 ```
 
 Set `CB_PHP_ARGS` to override the default `-n` PHP arguments. Set `CB_STRUCTURES` to a directory of downloaded structure templates to include the structure checks.
+
+## License
+
+This project is licensed under the CSSM Unlimited License v2.0 (CSSM-ULv2). Please note that this is a custom license. See the [LICENSE](LICENSE) file for details.
