@@ -192,7 +192,7 @@ final class StructurePlanner{
 			//keep the lab above bedrock
 			$ground = $this->surface($x + 8, $z + 8);
 			$top = $this->library->template("igloo/igloo_top_trapdoor");
-			$sink = $template->sizeY - ($top?->sizeY ?? 0);
+			$sink = $template->sizeY - ($top->sizeY ?? 0);
 			if($ground - $sink < -50){
 				return [];
 			}
