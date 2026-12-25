@@ -5,6 +5,13 @@ declare(strict_types=1);
 namespace CubiomesGen\structure;
 
 use pocketmine\block\Block;
+use pocketmine\block\Bell;
+use pocketmine\block\Button;
+use pocketmine\block\Lever;
+use pocketmine\block\RedstoneComparator;
+use pocketmine\block\RedstoneRepeater;
+use pocketmine\block\Stair;
+use pocketmine\block\Wall;
 use pocketmine\block\utils\BellAttachmentType;
 use pocketmine\block\utils\DirtType;
 use pocketmine\block\utils\DyeColor;
@@ -262,6 +269,9 @@ final class JavaBlockTranslator{
 		$horizontal = $facing !== null && Facing::axis($facing) !== Axis::Y;
 
 		if($name === "lever"){
+			if(!$block instanceof Lever){
+				throw new \LogicException("Java lever resolved to " . $block::class);
+			}
 			$x = $horizontal && Facing::axis($facing) === Axis::X;
 			$block->setFacing(match($p["face"] ?? "wall"){
 				"floor" => $x ? LeverFacing::UP_AXIS_X : LeverFacing::UP_AXIS_Z,
@@ -277,6 +287,9 @@ final class JavaBlockTranslator{
 			return $block;
 		}
 		if(str_ends_with($name, "_button") && isset($p["face"])){
+			if(!$block instanceof Button){
+				throw new \LogicException("Java button resolved to " . $block::class);
+			}
 			$block->setFacing(match($p["face"]){
 				"floor" => Facing::UP,
 				"ceiling" => Facing::DOWN,
@@ -284,19 +297,31 @@ final class JavaBlockTranslator{
 			});
 			return $block;
 		}
-		if($name === "repeater" || $name === "comparator"){
+		if($name === "repeater"){
+			if(!$block instanceof RedstoneRepeater){
+				throw new \LogicException("Java repeater resolved to " . $block::class);
+			}
 			//PocketMine's facing is the side of the input, as in Java
 			if($horizontal){
 				$block->setFacing($facing);
 			}
-			if($name === "repeater"){
-				$block->setDelay(max(1, min(4, (int) ($p["delay"] ?? 1))));
-			}else{
-				$block->setSubtractMode(($p["mode"] ?? "") === "subtract");
+			$block->setDelay(max(1, min(4, (int) ($p["delay"] ?? 1))));
+			return $block;
+		}
+		if($name === "comparator"){
+			if(!$block instanceof RedstoneComparator){
+				throw new \LogicException("Java comparator resolved to " . $block::class);
 			}
+			if($horizontal){
+				$block->setFacing($facing);
+			}
+			$block->setSubtractMode(($p["mode"] ?? "") === "subtract");
 			return $block;
 		}
 		if($name === "bell"){
+			if(!$block instanceof Bell){
+				throw new \LogicException("Java bell resolved to " . $block::class);
+			}
 			$block->setAttachmentType(match($p["attachment"] ?? "floor"){
 				"ceiling" => BellAttachmentType::CEILING,
 				"single_wall" => BellAttachmentType::ONE_WALL,
@@ -321,13 +346,15 @@ final class JavaBlockTranslator{
 		if(isset($p["type"]) && method_exists($block, "setSlabType")){
 			$block->setSlabType(match($p["type"]){ "top" => SlabType::TOP, "double" => SlabType::DOUBLE, default => SlabType::BOTTOM });
 		}
-		if(method_exists($block, "setUpsideDown")){
+		if($block instanceof Stair){
 			$block->setUpsideDown(($p["half"] ?? "") === "top");
 			$block->setShape(match($p["shape"] ?? ""){
 				"inner_left" => StairShape::INNER_LEFT, "inner_right" => StairShape::INNER_RIGHT,
 				"outer_left" => StairShape::OUTER_LEFT, "outer_right" => StairShape::OUTER_RIGHT,
 				default => StairShape::STRAIGHT,
 			});
+		}elseif(method_exists($block, "setUpsideDown")){
+			$block->setUpsideDown(($p["half"] ?? "") === "top");
 		}elseif(method_exists($block, "setTop") && isset($p["half"])){
 			//trapdoors use top/bottom, doors and double plants upper/lower
 			$block->setTop($p["half"] === "top" || $p["half"] === "upper");
@@ -368,6 +395,9 @@ final class JavaBlockTranslator{
 				$value = $p[$side] ?? "false";
 				$face = self::FACINGS[$side];
 				if(str_ends_with($name, "_wall")){
+					if(!$block instanceof Wall){
+						throw new \LogicException("Java wall resolved to " . $block::class);
+					}
 					$block->setConnection($face, match($value){
 						"tall" => WallConnectionType::TALL,
 						"low", "true" => WallConnectionType::SHORT,
@@ -381,6 +411,9 @@ final class JavaBlockTranslator{
 			}
 		}
 		if(isset($p["up"]) && str_ends_with($name, "_wall")){
+			if(!$block instanceof Wall){
+				throw new \LogicException("Java wall resolved to " . $block::class);
+			}
 			$block->setPost($p["up"] === "true");
 		}
 		return $block;
