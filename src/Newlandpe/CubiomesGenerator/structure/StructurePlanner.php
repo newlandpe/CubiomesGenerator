@@ -10,12 +10,14 @@ use pocketmine\block\utils\CoralType;
 use pocketmine\block\VanillaBlocks;
 use pocketmine\utils\Random;
 use pocketmine\world\format\Chunk;
+use function abs;
 use function array_key_first;
 use function count;
 use function hash;
 use function hexdec;
 use function max;
 use function min;
+use function preg_match;
 use function substr;
 
 /**
@@ -50,7 +52,7 @@ final class StructurePlanner{
 	){}
 
 	/**
-	 * @param array{type: string, x: int, z: int} $structure an entry of getStructuresForChunk()
+	 * @param array{type: string, x: int, z: int, y?: int, rotation?: int, fossilIndex?: int, sx?: int, sy?: int, sz?: int, numOreBlocks?: int} $structure an entry of getStructuresForChunk() or Features::near()
 	 * @return list<PlacedPiece> empty for structures without templates
 	 */
 	public function plan(array $structure) : array{
@@ -71,8 +73,8 @@ final class StructurePlanner{
 				"ocean_ruin" => $this->oceanRuin($random, $x, $z),
 				"ruined_portal" => $this->ruinedPortal($random, $x, $z),
 				"mansion" => $this->mansion($random, $x, $z),
-				"fossil" => $this->fossil($random, $x, $z, false),
-				"deep_fossil" => $this->fossil($random, $x, $z, true),
+				"fossil" => $this->fossil($random, $structure, false),
+				"deep_fossil" => $this->fossil($random, $structure, true),
 				"coral" => $this->coral($random, $x, $z),
 				default => [], //hard-coded in the server: no template files
 			};
@@ -94,11 +96,11 @@ final class StructurePlanner{
 	}
 
 	/** A single rotated template centred on the start chunk. */
-	private function single(Random $random, ?StructureTemplate $template, int $x, int $z, int $sink, int $flags, bool $onSea = false) : array{
+	private function single(Random $random, ?StructureTemplate $template, int $x, int $z, int $sink, int $flags, bool $onSea = false, ?int $rotation = null) : array{
 		if($template === null){
 			return [];
 		}
-		$template = $template->rotated($random->nextBoundedInt(4));
+		$template = $template->rotated(($rotation ?? $random->nextBoundedInt(4)) & 3);
 		$px = $x + 8 - ($template->sizeX >> 1);
 		$pz = $z + 8 - ($template->sizeZ >> 1);
 		$ground = $this->surface($x + 8, $z + 8);
@@ -119,11 +121,20 @@ final class StructurePlanner{
 			5, 19, 133 => "taiga",
 			default => "plains",
 		};
-		$start = $this->pick($random, $this->library->pool("village/$style/town_centers"));
+		$variant = $this->native->getStructureVariant("village", $x, $z);
+		$pool = [];
+		if($variant !== null && $variant["abandoned"]){
+			$pool = $this->library->pool("village/$style/zombie/town_centers");
+		}
+		if($pool === []){
+			$pool = $this->library->pool("village/$style/town_centers");
+		}
+		$start = $this->pick($random, $pool);
 		if($start === null){
 			return [];
 		}
-		$start = $start->rotated($random->nextBoundedInt(4));
+		$rotation = $variant !== null ? ($variant["rotation"] & 3) : $random->nextBoundedInt(4);
+		$start = $start->rotated($rotation);
 		$px = $x + 8 - ($start->sizeX >> 1);
 		$pz = $z + 8 - ($start->sizeZ >> 1);
 		$y = max(self::SEA_LEVEL, $this->surface($x + 8, $z + 8));
@@ -141,7 +152,8 @@ final class StructurePlanner{
 	private function outpost(Random $random, int $x, int $z) : array{
 		$tower = $this->library->template("pillageroutpost/watchtower");
 		$flags = PlacedPiece::CLEAR | PlacedPiece::FOUNDATION;
-		$pieces = $this->single($random, $tower, $x, $z, 0, $flags, true);
+		$variant = $this->native->getStructureVariant("pillager_outpost", $x, $z);
+		$pieces = $this->single($random, $tower, $x, $z, 0, $flags, true, $variant !== null ? ($variant["rotation"] & 3) : null);
 		if($pieces === []){
 			return [];
 		}
@@ -188,10 +200,13 @@ final class StructurePlanner{
 	}
 
 	private function igloo(Random $random, int $x, int $z) : array{
-		$basement = $random->nextBoundedInt(2) === 0;
+		$variant = $this->native->getStructureVariant("igloo", $x, $z);
+		$basement = $variant !== null ? $variant["basement"] : ($random->nextBoundedInt(2) === 0);
+		$segments = $variant !== null ? max(1, $variant["size"]) : (4 + $random->nextBoundedInt(8));
+		$rotation = $variant !== null ? (($variant["mirror"] ? 2 : 0) | ($variant["rotation"] & 1)) : null;
 		$template = $this->library->template($basement ? "igloo/igloo_top_trapdoor" : "igloo/igloo_top_no_trapdoor");
 		if($basement && $template !== null){
-			$template = $this->iglooWithBasement($template, 4 + $random->nextBoundedInt(8));
+			$template = $this->iglooWithBasement($template, $segments);
 		}
 		if($template === null){
 			return [];
@@ -210,7 +225,7 @@ final class StructurePlanner{
 				return [];
 			}
 		}
-		return $this->single($random, $template, $x, $z, $sink, PlacedPiece::CLEAR);
+		return $this->single($random, $template, $x, $z, $sink, PlacedPiece::CLEAR, false, $rotation);
 	}
 
 	/** Stacks laboratory, ladder shaft and hut so that ladders meet the trapdoor. */
@@ -256,10 +271,56 @@ final class StructurePlanner{
 		if($beached){
 			$ships = array_values(array_filter($ships, static fn(string $n) => !str_contains($n, "upsidedown")));
 		}
-		return $this->single($random, $this->pick($random, $ships), $x, $z, $beached ? 3 : 1, PlacedPiece::FLOOD);
+		$variant = $this->native->getStructureVariant("shipwreck", $x, $z);
+		$rotation = $variant !== null ? ($variant["rotation"] & 3) : null;
+		return $this->single($random, $this->pick($random, $ships), $x, $z, $beached ? 3 : 1, PlacedPiece::FLOOD, false, $rotation);
 	}
 
 	private function oceanRuin(Random $random, int $x, int $z) : array{
+		$nativePieces = $this->native->getStructurePieces("ocean_ruin", $x, $z);
+		if($nativePieces !== []){
+			$unique = [];
+			foreach($nativePieces as $p){
+				$key = "{$p["x"]}:{$p["z"]}";
+				if(!isset($unique[$key])){
+					$unique[$key] = $p;
+				}
+			}
+			$pieces = [];
+			$ox = $x + 8;
+			$oz = $z + 8;
+			$foundation = VanillaBlocks::DIRT()->getStateId();
+			foreach($unique as $entry){
+				$templateName = self::oceanRuinTemplateName($entry["name"]);
+				$template = $templateName !== null ? $this->library->template($templateName) : null;
+				if($template === null){
+					$warm = str_contains($entry["name"], "warm");
+					$big = str_contains($entry["name"], "big");
+					$ruins = array_values(array_filter($this->library->pool("ruin"), static function(string $n) use ($warm, $big) : bool{
+						return str_contains($n, "warm") === $warm && str_contains($n, "big") === $big
+							&& ($warm || str_ends_with($n, "_brick"));
+					}));
+					$template = $this->pick($random, $ruins);
+				}
+				if($template === null){
+					continue;
+				}
+				$rot = $entry["rotation"] & 3;
+				$template = $template->rotated($rot);
+				$px = ($rot === 1 || $rot === 2) ? $entry["x"] - $template->sizeX + 1 : $entry["x"];
+				$pz = ($rot === 2 || $rot === 3) ? $entry["z"] - $template->sizeZ + 1 : $entry["z"];
+				if(abs($px - $ox) > 48 || abs($px + $template->sizeX - $ox) > 48
+					|| abs($pz - $oz) > 48 || abs($pz + $template->sizeZ - $oz) > 48){
+					continue;
+				}
+				$y = $this->surface($px + ($template->sizeX >> 1), $pz + ($template->sizeZ >> 1)) - 1;
+				$pieces[] = new PlacedPiece($template, $px, $y, $pz, PlacedPiece::FLOOD, $foundation);
+			}
+			if($pieces !== []){
+				return $pieces;
+			}
+		}
+
 		//warm_ocean, lukewarm_ocean, deep_lukewarm_ocean, deep_warm_ocean
 		$warm = in_array($this->biome($x + 8, $z + 8), [44, 45, 47, 48], true);
 		$big = $random->nextBoundedInt(10) < 3;
@@ -268,6 +329,16 @@ final class StructurePlanner{
 				&& ($warm || str_ends_with($n, "_brick"));
 		}));
 		return $this->single($random, $this->pick($random, $ruins), $x, $z, 1, PlacedPiece::FLOOD);
+	}
+
+	private static function oceanRuinTemplateName(string $javaName) : ?string{
+		if(preg_match('~^underwater_ruin/(big_)?warm_(\d+)$~D', $javaName, $m) === 1){
+			return "ruin/{$m[1]}ruin_warm{$m[2]}";
+		}
+		if(preg_match('~^underwater_ruin/(big_)?(brick|cracked|mossy)_(\d+)$~D', $javaName, $m) === 1){
+			return "ruin/{$m[1]}ruin{$m[3]}_{$m[2]}";
+		}
+		return null;
 	}
 
 	private function ruinedPortal(Random $random, int $x, int $z) : array{
@@ -313,15 +384,26 @@ final class StructurePlanner{
 			}
 		}
 
-		$giant = $random->nextFloat() < 0.05;
-		$name = "ruined_portal/" . ($giant ? "giant_portal_" . (1 + $random->nextBoundedInt(3))
-			: "portal_" . (1 + $random->nextBoundedInt(10)));
+		$variant = $this->native->getStructureVariant("ruined_portal", $x, $z);
+		if($variant !== null){
+			$giant = $variant["giant"];
+			$idx = $giant ? max(1, min(3, $variant["start"])) : max(1, min(10, $variant["start"]));
+			$rotation = $variant["rotation"] & 3;
+			$mirror = $variant["mirror"];
+			if($variant["underground"]){
+				$placement = $variant["biome"] === 3 ? "in_mountain" : "underground";
+			}
+		}else{
+			$giant = $random->nextFloat() < 0.05;
+			$idx = $giant ? (1 + $random->nextBoundedInt(3)) : (1 + $random->nextBoundedInt(10));
+			$rotation = $random->nextBoundedInt(4);
+			$mirror = $random->nextFloat() >= 0.5;
+		}
+		$name = "ruined_portal/" . ($giant ? "giant_portal_$idx" : "portal_$idx");
 		$template = $this->library->template($name);
 		if($template === null){
 			return [];
 		}
-		$rotation = $random->nextBoundedInt(4);
-		$mirror = $random->nextFloat() >= 0.5;
 		if($mirror){
 			$template = $template->mirrored(false);
 		}
@@ -397,15 +479,60 @@ final class StructurePlanner{
 		return $pieces;
 	}
 
-	/** Buried bones with a few ores in them: coal near the surface, diamonds deep down. */
-	private function fossil(Random $random, int $x, int $z, bool $deep) : array{
+	/**
+	 * Buried bones with a few ores in them: coal near the surface, diamonds deep down.
+	 *
+	 * @param array{type: string, x: int, z: int, y?: int, rotation?: int, fossilIndex?: int, sx?: int, sy?: int, sz?: int, numOreBlocks?: int} $structure
+	 * @return list<PlacedPiece>
+	 */
+	private function fossil(Random $random, array $structure, bool $deep) : array{
+		$x = $structure["x"];
+		$z = $structure["z"];
+		$ore = ($deep ? VanillaBlocks::DEEPSLATE_DIAMOND_ORE() : VanillaBlocks::COAL_ORE())->getStateId();
+
+		if(isset($structure["fossilIndex"], $structure["y"], $structure["rotation"], $structure["sx"], $structure["sz"])){
+			$idx = $structure["fossilIndex"];
+			$name = $idx < 4 ? "fossil_spine_0" . ($idx + 1) : "fossil_skull_0" . ($idx - 3);
+			$template = $this->library->template("fossils/$name");
+			if($template === null){
+				return [];
+			}
+			$blocks = [];
+			$numOreBlocks = $structure["numOreBlocks"] ?? -1;
+			if($numOreBlocks >= 0){
+				$orePlaced = 0;
+				foreach($template->blocks as $index => $id){
+					if($random->nextBoundedInt(10) === 0){
+						continue;
+					}
+					if($orePlaced < $numOreBlocks && $random->nextBoundedInt(10) === 0){
+						$blocks[$index] = $ore;
+						++$orePlaced;
+					}else{
+						$blocks[$index] = $id;
+					}
+				}
+			}else{
+				foreach($template->blocks as $index => $id){
+					$roll = $random->nextBoundedInt(20);
+					if($roll >= 2){
+						$blocks[$index] = $roll < 4 ? $ore : $id;
+					}
+				}
+			}
+			$rot = $structure["rotation"] & 3;
+			$bones = (new StructureTemplate($template->sizeX, $template->sizeY, $template->sizeZ, $blocks))->rotated($rot);
+			$px = ($rot === 1 || $rot === 2) ? $x - $structure["sx"] + 1 : $x;
+			$pz = ($rot === 2 || $rot === 3) ? $z - $structure["sz"] + 1 : $z;
+			return [new PlacedPiece($bones, $px, $structure["y"], $pz)];
+		}
+
 		$name = $random->nextBoundedInt(2) === 0 ? "fossil_skull_0" : "fossil_spine_0";
 		$template = $this->library->template("fossils/$name" . (1 + $random->nextBoundedInt(4)));
 		if($template === null){
 			return [];
 		}
 		//BDS has the bones only: add the ores and let a few blocks go missing
-		$ore = ($deep ? VanillaBlocks::DEEPSLATE_DIAMOND_ORE() : VanillaBlocks::COAL_ORE())->getStateId();
 		$blocks = [];
 		foreach($template->blocks as $index => $id){
 			$roll = $random->nextBoundedInt(20);
