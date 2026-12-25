@@ -53,13 +53,10 @@ final class BlockRotator{
 				default => self::leverWall(self::facing($facing->getFacing(), $turns)),
 			});
 		}elseif($block instanceof Wall){
-			$oldConnections = $block->getConnections();
-			$connections = [
-				Facing::NORTH => $oldConnections[self::facing(Facing::NORTH, -$turns)],
-				Facing::EAST => $oldConnections[self::facing(Facing::EAST, -$turns)],
-				Facing::SOUTH => $oldConnections[self::facing(Facing::SOUTH, -$turns)],
-				Facing::WEST => $oldConnections[self::facing(Facing::WEST, -$turns)],
-			];
+			$connections = [];
+			foreach($block->getConnections() as $facing => $connection){
+				$connections[self::facing($facing, $turns)] = $connection;
+			}
 			$block->setConnections($connections);
 		}elseif(method_exists($block, "isConnectedAt") && method_exists($block, "setConnectedAt")){
 			$connected = [];
@@ -108,13 +105,10 @@ final class BlockRotator{
 				$block->setFacing(self::leverWall($face($facing->getFacing())));
 			}
 		}elseif($block instanceof Wall){
-			$oldConnections = $block->getConnections();
-			$connections = [
-				Facing::NORTH => $oldConnections[$face(Facing::NORTH)],
-				Facing::EAST => $oldConnections[$face(Facing::EAST)],
-				Facing::SOUTH => $oldConnections[$face(Facing::SOUTH)],
-				Facing::WEST => $oldConnections[$face(Facing::WEST)],
-			];
+			$connections = [];
+			foreach($block->getConnections() as $facing => $connection){
+				$connections[$face($facing)] = $connection;
+			}
 			$block->setConnections($connections);
 		}elseif(method_exists($block, "isConnectedAt") && method_exists($block, "setConnectedAt")){
 			$connected = [];
