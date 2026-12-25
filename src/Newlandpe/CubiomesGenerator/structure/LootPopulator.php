@@ -31,13 +31,28 @@ final class LootPopulator{
 		"binding_curse" => "binding",
 	];
 
-	public static function populate(Container $tile, string $lootTable, int $lootSeed, int $mcVersion) : void{
+	/**
+	 * @return list<Item>
+	 */
+	public static function generateItems(string $lootTable, int $lootSeed, int $mcVersion) : array{
 		try{
 			$entries = WorldGenerator::generateLoot($lootTable, $lootSeed, $mcVersion);
 		}catch(ValueError){
-			return;
+			return [];
 		}
-		if($entries === []){
+		$items = [];
+		foreach($entries as $entry){
+			$item = self::toItem($entry);
+			if($item !== null){
+				$items[] = $item;
+			}
+		}
+		return $items;
+	}
+
+	public static function populate(Container $tile, string $lootTable, int $lootSeed, int $mcVersion) : void{
+		$items = self::generateItems($lootTable, $lootSeed, $mcVersion);
+		if($items === []){
 			return;
 		}
 
@@ -54,17 +69,12 @@ final class LootPopulator{
 			[$slots[$i], $slots[$j]] = [$slots[$j], $slots[$i]];
 		}
 
-		$slotIndex = 0;
 		$slotCount = count($slots);
-		foreach($entries as $entry){
-			if($slotIndex >= $slotCount){
+		foreach($items as $index => $item){
+			if($index >= $slotCount){
 				break;
 			}
-			$item = self::toItem($entry);
-			if($item === null){
-				continue;
-			}
-			$inventory->setItem($slots[$slotIndex++], $item);
+			$inventory->setItem($slots[$index], $item);
 		}
 	}
 

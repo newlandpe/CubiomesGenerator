@@ -16,10 +16,14 @@ spl_autoload_register(static function(string $class) use ($namespacePrefix) : vo
 	}
 });
 
+use Newlandpe\CubiomesGenerator\CubiomesEndGenerator;
+use Newlandpe\CubiomesGenerator\CubiomesNetherGenerator;
 use Newlandpe\CubiomesGenerator\CubiomesWorldGenerator;
 use Newlandpe\CubiomesGenerator\structure\BlockRotator;
 use Newlandpe\CubiomesGenerator\structure\JavaBlockTranslator;
+use Newlandpe\CubiomesGenerator\structure\LootPopulator;
 use Newlandpe\CubiomesGenerator\structure\StructureLibrary;
+use Newlandpe\CubiomesGenerator\structure\StructurePlanner;
 use Newlandpe\CubiomesGenerator\structure\StructureTemplate;
 use Newlandpe\CubiomesGenerator\structure\TemplateException;
 use Newlandpe\CubiomesGenerator\structure\TemplateLoader;
@@ -119,6 +123,119 @@ check($t->getFacing() === Facing::EAST && $t->isUpsideDown(), "final_state strin
 check(JavaBlockTranslator::translate("minecraft:grass", [])->getTypeId() === VanillaBlocks::TALL_GRASS()->getTypeId()
 	&& JavaBlockTranslator::translate("minecraft:snow_block", [])->getTypeId() === VanillaBlocks::SNOW()->getTypeId()
 	&& JavaBlockTranslator::translate("minecraft:cyan_bed", ["part" => "head", "facing" => "west"])->isHeadPart(), "renamed and coloured blocks");
+
+echo "-- Slime chunks\n";
+$slimeGen = new CubiomesWorldGenerator(12345, "");
+$slimeTrue = $slimeFalse = 0;
+$slimeMismatch = 0;
+for($sx = -5; $sx < 5; ++$sx){
+	for($sz = -5; $sz < 5; ++$sz){
+		$val = $slimeGen->isSlimeChunk($sx, $sz);
+		if($val !== $slimeGen->isSlimeChunk($sx, $sz)){
+			++$slimeMismatch;
+		}
+		$val ? ++$slimeTrue : ++$slimeFalse;
+	}
+}
+check($slimeMismatch === 0, "slime chunks are deterministic across 10x10 grid");
+check($slimeTrue > 0 && $slimeFalse > 0, "slime chunks mix true ($slimeTrue) and false ($slimeFalse)");
+
+echo "-- LootPopulator\n";
+foreach([
+	"chests/desert_pyramid",
+	"chests/buried_treasure",
+	"chests/end_city_treasure",
+	"chests/nether_bridge",
+	"chests/trial_chambers/reward_common",
+] as $table){
+	$items = LootPopulator::generateItems($table, 123456789, \Cubiomes\MC_1_21);
+	check($items !== [] && $items[0] instanceof pocketmine\item\Item, "$table produces " . count($items) . " item(s)");
+}
+check(LootPopulator::generateItems("chests/does_not_exist", 12345, \Cubiomes\MC_1_21) === [], "unknown loot table returns empty list");
+
+echo "-- Nether & End generators\n";
+$chunkHash = static function(pocketmine\world\SimpleChunkManager $world, int $cx, int $cz) : string{
+	$data = "";
+	foreach($world->getChunk($cx, $cz)->getSubChunks() as $sub){
+		foreach($sub->getBlockLayers() as $layer){
+			$data .= implode(",", $layer->getPalette()) . ":" . $layer->getWordArray() . ";";
+		}
+	}
+	return hash("xxh64", $data);
+};
+foreach(["nether" => new CubiomesNetherGenerator(12345, ""), "end" => new CubiomesEndGenerator(12345, "")] as $label => $dimGen){
+	$w1 = new pocketmine\world\SimpleChunkManager(0, 128);
+	$w2 = new pocketmine\world\SimpleChunkManager(0, 128);
+	$coordsDim = [[0, 0], [1, 0], [0, 1], [1, 1]];
+	foreach($coordsDim as [$cx, $cz]){
+		$dimGen->generateChunk($w1, $cx, $cz);
+		$dimGen->populateChunk($w1, $cx, $cz);
+	}
+	foreach(array_reverse($coordsDim) as [$cx, $cz]){
+		$dimGen->generateChunk($w2, $cx, $cz);
+		$dimGen->populateChunk($w2, $cx, $cz);
+	}
+	$same = true;
+	foreach($coordsDim as [$cx, $cz]){
+		if($chunkHash($w1, $cx, $cz) !== $chunkHash($w2, $cx, $cz)){
+			$same = false;
+		}
+	}
+	check($same, "$label chunks generate and populate deterministically");
+}
+
+echo "-- Procedural structures (no templates)\n";
+$owNative = new Cubiomes\WorldGenerator(12345, blockMap(), \Cubiomes\MC_1_21, \Cubiomes\DIM_OVERWORLD);
+$owProc = new StructurePlanner(null, $owNative, 12345);
+$procFound = [];
+for($cx = -200; $cx <= 200; $cx += 8){
+	for($cz = -200; $cz <= 200; $cz += 8){
+		foreach($owNative->getStructuresForChunk($cx, $cz) as $s){
+			$procFound[$s["type"]] ??= $s;
+		}
+	}
+}
+foreach(["buried_treasure", "desert_well", "geode", "desert_pyramid", "jungle_temple", "swamp_hut", "monument", "mineshaft"] as $type){
+	if(!isset($procFound[$type])){
+		check(false, "procedural $type found");
+		continue;
+	}
+	$pieces = $owProc->plan($procFound[$type]);
+	check($pieces !== [], "procedural $type plans " . count($pieces) . " piece(s)");
+	if($type === "desert_pyramid" && $pieces !== []){
+		check(count($pieces[0]->chestLoot) === 4, "desert_pyramid has 4 chest loot entries");
+	}elseif($type === "jungle_temple" && $pieces !== []){
+		check(count($pieces[0]->chestLoot) === 4, "jungle_temple has 4 container loot entries (2 dispensers + 2 chests)");
+	}
+}
+$shs = $owNative->getStrongholds(3);
+check($shs !== [], "getStrongholds(3) returns positions");
+if($shs !== []){
+	$shPieces = $owProc->plan(["type" => "stronghold", "x" => $shs[0]["x"], "z" => $shs[0]["z"]]);
+	check($shPieces !== [], "procedural stronghold plans " . count($shPieces) . " piece(s)");
+}
+$netherNative = new Cubiomes\WorldGenerator(12345, blockMap(), \Cubiomes\MC_1_21, \Cubiomes\DIM_NETHER);
+$netherProc = new StructurePlanner(null, $netherNative, 12345);
+$fortress = null;
+for($cx = -100; $cx <= 100 && $fortress === null; $cx += 4){
+	for($cz = -100; $cz <= 100 && $fortress === null; $cz += 4){
+		foreach($netherNative->getStructuresForChunk($cx, $cz) as $s){
+			if($s["type"] === "fortress"){
+				$fortress = $s;
+				break;
+			}
+		}
+	}
+}
+check($fortress !== null && $netherProc->plan($fortress) !== [], "procedural nether fortress plans pieces");
+
+$endNative = new Cubiomes\WorldGenerator(12345, blockMap(), \Cubiomes\MC_1_21, \Cubiomes\DIM_END);
+$endProc = new StructurePlanner(null, $endNative, 12345);
+$endSample = ["type" => "end_gateway", "x" => 1024, "z" => 0];
+$endPieces = $endProc->plan($endSample);
+check(is_array($endPieces), "procedural end_gateway plans without errors");
+$endIslandPieces = $endProc->plan(["type" => "end_island", "x" => 512, "z" => 0]);
+check(is_array($endIslandPieces), "procedural end_island plans without errors");
 
 $directory = $argv[1] ?? __DIR__ . "/../structures";
 if(!is_dir($directory)){
