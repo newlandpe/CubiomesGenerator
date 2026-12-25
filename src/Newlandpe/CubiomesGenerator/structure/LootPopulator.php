@@ -1,0 +1,103 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Newlandpe\CubiomesGenerator\structure;
+
+use Cubiomes\WorldGenerator;
+use pocketmine\block\tile\Chest;
+use pocketmine\item\enchantment\EnchantmentInstance;
+use pocketmine\item\enchantment\StringToEnchantmentParser;
+use pocketmine\item\Item;
+use pocketmine\item\StringToItemParser;
+use pocketmine\item\VanillaItems;
+use pocketmine\utils\Random;
+use ValueError;
+use function count;
+use function max;
+use function min;
+use function range;
+use function str_starts_with;
+use function substr;
+
+/**
+ * Populates structure chests using cubiomes loot tables and deterministic loot seeds.
+ */
+final class LootPopulator{
+
+	/** @var array<string, string> */
+	private const ENCHANTMENT_ALIASES = [
+		"vanishing_curse" => "vanishing",
+		"binding_curse" => "binding",
+	];
+
+	public static function populate(Chest $tile, string $lootTable, int $lootSeed, int $mcVersion) : void{
+		try{
+			$entries = WorldGenerator::generateLoot($lootTable, $lootSeed, $mcVersion);
+		}catch(ValueError){
+			return;
+		}
+		if($entries === []){
+			return;
+		}
+
+		$inventory = $tile->getInventory();
+		$size = $inventory->getSize();
+		if($size <= 0){
+			return;
+		}
+
+		$random = new Random($lootSeed & 0x7fffffff);
+		$slots = range(0, $size - 1);
+		for($i = $size - 1; $i > 0; --$i){
+			$j = $random->nextBoundedInt($i + 1);
+			[$slots[$i], $slots[$j]] = [$slots[$j], $slots[$i]];
+		}
+
+		$slotIndex = 0;
+		$slotCount = count($slots);
+		foreach($entries as $entry){
+			if($slotIndex >= $slotCount){
+				break;
+			}
+			$item = self::toItem($entry);
+			if($item === null){
+				continue;
+			}
+			$inventory->setItem($slots[$slotIndex++], $item);
+		}
+	}
+
+	/**
+	 * @param array{item: string, count: int, enchantments: list<array{id: string, level: int}>} $entry
+	 */
+	private static function toItem(array $entry) : ?Item{
+		$name = str_starts_with($entry["item"], "minecraft:") ? substr($entry["item"], 10) : $entry["item"];
+		if($name === "book" && $entry["enchantments"] !== []){
+			$item = VanillaItems::ENCHANTED_BOOK();
+		}else{
+			$item = StringToItemParser::getInstance()->parse($name);
+		}
+		if($item === null){
+			return null;
+		}
+
+		$item->setCount(max(1, min($entry["count"], $item->getMaxStackSize())));
+		$enchantParser = StringToEnchantmentParser::getInstance();
+		foreach($entry["enchantments"] as $enchData){
+			$level = $enchData["level"];
+			if($level <= 0){
+				continue;
+			}
+			$id = $enchData["id"];
+			$enchantment = $enchantParser->parse($id);
+			if($enchantment === null && isset(self::ENCHANTMENT_ALIASES[$id])){
+				$enchantment = $enchantParser->parse(self::ENCHANTMENT_ALIASES[$id]);
+			}
+			if($enchantment !== null){
+				$item->addEnchantment(new EnchantmentInstance($enchantment, $level));
+			}
+		}
+		return $item;
+	}
+}

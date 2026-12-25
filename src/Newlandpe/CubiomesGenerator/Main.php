@@ -4,9 +4,12 @@ declare(strict_types=1);
 
 namespace Newlandpe\CubiomesGenerator;
 
+use Newlandpe\CubiomesGenerator\structure\LootPopulator;
 use Newlandpe\CubiomesGenerator\structure\SetDirectoryTask;
 use Newlandpe\CubiomesGenerator\structure\StructureLibrary;
 use Newlandpe\CubiomesGenerator\structure\StructurePlacer;
+use pocketmine\block\Chest;
+use pocketmine\block\tile\Chest as ChestTile;
 use pocketmine\event\Listener;
 use pocketmine\event\world\ChunkPopulateEvent;
 use pocketmine\event\world\WorldUnloadEvent;
@@ -73,10 +76,18 @@ final class Main extends PluginBase implements Listener{
 			??= new CubiomesWorldGenerator($world->getSeed(), $data->getGeneratorOptions());
 		$x = $event->getChunkX();
 		$z = $event->getChunkZ();
-		foreach(StructurePlacer::tileBlocks($x, $z, $generator->structurePieces($x, $z)) as [$bx, $by, $bz, $block]){
+		$pieces = $generator->structurePieces($x, $z);
+		foreach(StructurePlacer::tileBlocks($x, $z, $pieces) as [$bx, $by, $bz, $block]){
 			//a later piece may have replaced it
 			if($world->getBlockAt($bx, $by, $bz)->getTypeId() === $block->getTypeId()){
 				$world->setBlockAt($bx, $by, $bz, clone $block, false);
+				if($block instanceof Chest){
+					$tile = $world->getTileAt($bx, $by, $bz);
+					$loot = StructurePlacer::chestLootAt($bx, $bz, $pieces);
+					if($tile instanceof ChestTile && $loot !== null){
+						LootPopulator::populate($tile, $loot["lootTable"], $loot["lootSeed"], $generator->getMcVersion());
+					}
+				}
 			}
 		}
 	}

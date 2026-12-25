@@ -16,13 +16,17 @@ final class PlacedPiece{
 	/** sits in water: empty space below sea level becomes water */
 	public const FLOOD = 8;
 
+	/**
+	 * @param list<array{x: int, z: int, lootTable: string, lootSeed: int}> $chestLoot
+	 */
 	public function __construct(
 		public readonly StructureTemplate $template,
 		public readonly int $x,
 		public readonly int $y,
 		public readonly int $z,
 		public readonly int $flags = 0,
-		public readonly ?int $foundation = null //block state ID
+		public readonly ?int $foundation = null, //block state ID
+		public readonly array $chestLoot = []
 	){}
 
 	public function intersectsChunk(int $chunkX, int $chunkZ) : bool{

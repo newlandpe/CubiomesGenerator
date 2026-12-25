@@ -17,6 +17,7 @@ use pocketmine\block\VanillaBlocks;
 use pocketmine\world\format\Chunk;
 use pocketmine\world\format\PalettedBlockArray;
 use pocketmine\world\format\SubChunk;
+use function abs;
 use function max;
 use function min;
 
@@ -126,6 +127,40 @@ final class StructurePlacer{
 				}
 			}
 		}
+	}
+
+	/**
+	 * Finds chest loot metadata matching a placed chest at world coordinates.
+	 *
+	 * @param list<PlacedPiece> $pieces
+	 * @return array{lootTable: string, lootSeed: int}|null
+	 */
+	public static function chestLootAt(int $wx, int $wz, array $pieces) : ?array{
+		foreach($pieces as $piece){
+			if($piece->chestLoot === []){
+				continue;
+			}
+			if($wx < $piece->x || $wx >= $piece->x + $piece->template->sizeX
+				|| $wz < $piece->z || $wz >= $piece->z + $piece->template->sizeZ){
+				continue;
+			}
+			$best = null;
+			$bestDist = PHP_INT_MAX;
+			foreach($piece->chestLoot as $chest){
+				if($chest["x"] === $wx && $chest["z"] === $wz){
+					return ["lootTable" => $chest["lootTable"], "lootSeed" => $chest["lootSeed"]];
+				}
+				$dist = abs($chest["x"] - $wx) + abs($chest["z"] - $wz);
+				if($dist < $bestDist){
+					$bestDist = $dist;
+					$best = ["lootTable" => $chest["lootTable"], "lootSeed" => $chest["lootSeed"]];
+				}
+			}
+			if($best !== null){
+				return $best;
+			}
+		}
+		return null;
 	}
 
 	/** Whether a foundation has to fill this block. */

@@ -95,8 +95,26 @@ final class StructurePlanner{
 		return $names === [] ? null : $this->library->template($names[$random->nextBoundedInt(count($names))]);
 	}
 
-	/** A single rotated template centred on the start chunk. */
-	private function single(Random $random, ?StructureTemplate $template, int $x, int $z, int $sink, int $flags, bool $onSea = false, ?int $rotation = null) : array{
+	/**
+	 * @return list<array{x: int, z: int, lootTable: string, lootSeed: int}>
+	 */
+	private function collectChests(string $type, int $x, int $z) : array{
+		$chests = [];
+		foreach($this->native->getStructurePieces($type, $x, $z) as $piece){
+			foreach($piece["chests"] as $chest){
+				$chests[] = $chest;
+			}
+		}
+		return $chests;
+	}
+
+	/**
+	 * A single rotated template centred on the start chunk.
+	 *
+	 * @param list<array{x: int, z: int, lootTable: string, lootSeed: int}> $chestLoot
+	 * @return list<PlacedPiece>
+	 */
+	private function single(Random $random, ?StructureTemplate $template, int $x, int $z, int $sink, int $flags, bool $onSea = false, ?int $rotation = null, array $chestLoot = []) : array{
 		if($template === null){
 			return [];
 		}
@@ -110,7 +128,7 @@ final class StructurePlanner{
 		if($ground < self::SEA_LEVEL){
 			$flags = ($flags & ~(PlacedPiece::CLEAR | PlacedPiece::FOUNDATION)) | PlacedPiece::FLOOD;
 		}
-		return [new PlacedPiece($template, $px, $ground - $sink, $pz, $flags, VanillaBlocks::DIRT()->getStateId())];
+		return [new PlacedPiece($template, $px, $ground - $sink, $pz, $flags, VanillaBlocks::DIRT()->getStateId(), $chestLoot)];
 	}
 
 	private function village(Random $random, int $x, int $z) : array{
@@ -153,7 +171,17 @@ final class StructurePlanner{
 		$tower = $this->library->template("pillageroutpost/watchtower");
 		$flags = PlacedPiece::CLEAR | PlacedPiece::FOUNDATION;
 		$variant = $this->native->getStructureVariant("pillager_outpost", $x, $z);
-		$pieces = $this->single($random, $tower, $x, $z, 0, $flags, true, $variant !== null ? ($variant["rotation"] & 3) : null);
+		$pieces = $this->single(
+			$random,
+			$tower,
+			$x,
+			$z,
+			0,
+			$flags,
+			true,
+			$variant !== null ? ($variant["rotation"] & 3) : null,
+			$this->collectChests("pillager_outpost", $x, $z)
+		);
 		if($pieces === []){
 			return [];
 		}
@@ -225,7 +253,8 @@ final class StructurePlanner{
 				return [];
 			}
 		}
-		return $this->single($random, $template, $x, $z, $sink, PlacedPiece::CLEAR, false, $rotation);
+		$chestLoot = $basement ? $this->collectChests("igloo", $x, $z) : [];
+		return $this->single($random, $template, $x, $z, $sink, PlacedPiece::CLEAR, false, $rotation, $chestLoot);
 	}
 
 	/** Stacks laboratory, ladder shaft and hut so that ladders meet the trapdoor. */
@@ -273,7 +302,7 @@ final class StructurePlanner{
 		}
 		$variant = $this->native->getStructureVariant("shipwreck", $x, $z);
 		$rotation = $variant !== null ? ($variant["rotation"] & 3) : null;
-		return $this->single($random, $this->pick($random, $ships), $x, $z, $beached ? 3 : 1, PlacedPiece::FLOOD, false, $rotation);
+		return $this->single($random, $this->pick($random, $ships), $x, $z, $beached ? 3 : 1, PlacedPiece::FLOOD, false, $rotation, $this->collectChests("shipwreck", $x, $z));
 	}
 
 	private function oceanRuin(Random $random, int $x, int $z) : array{
@@ -284,6 +313,8 @@ final class StructurePlanner{
 				$key = "{$p["x"]}:{$p["z"]}";
 				if(!isset($unique[$key])){
 					$unique[$key] = $p;
+				}elseif($p["chests"] !== []){
+					$unique[$key]["chests"] = $p["chests"];
 				}
 			}
 			$pieces = [];
@@ -314,7 +345,7 @@ final class StructurePlanner{
 					continue;
 				}
 				$y = $this->surface($px + ($template->sizeX >> 1), $pz + ($template->sizeZ >> 1)) - 1;
-				$pieces[] = new PlacedPiece($template, $px, $y, $pz, PlacedPiece::FLOOD, $foundation);
+				$pieces[] = new PlacedPiece($template, $px, $y, $pz, PlacedPiece::FLOOD, $foundation, $entry["chests"]);
 			}
 			if($pieces !== []){
 				return $pieces;
@@ -435,7 +466,7 @@ final class StructurePlanner{
 				break;
 			}
 		}
-		return [new PlacedPiece($template, $px, $floorY, $pz, PlacedPiece::CLEAR, VanillaBlocks::DIRT()->getStateId())];
+		return [new PlacedPiece($template, $px, $floorY, $pz, PlacedPiece::CLEAR, VanillaBlocks::DIRT()->getStateId(), $this->collectChests("ruined_portal", $x, $z))];
 	}
 
 	private static function choosePortalHeight(int $min, int $max, Random $random) : int{
