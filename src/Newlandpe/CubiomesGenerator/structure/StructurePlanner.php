@@ -81,7 +81,20 @@ final class StructurePlanner{
 				"fossil" => $this->fossil($random, $structure, false),
 				"deep_fossil" => $this->fossil($random, $structure, true),
 				"coral" => $this->coral($random, $x, $z),
-				default => [], //hard-coded in the server: no template files
+				"buried_treasure" => ProceduralStructures::buriedTreasure($this->native, $x, $z),
+				"desert_well" => ProceduralStructures::desertWell($this->native, $x, $z),
+				"geode" => ProceduralStructures::geode($random, $x, $z),
+				"desert_pyramid" => ProceduralStructures::desertPyramid($this->native, $x, $z),
+				"jungle_temple" => ProceduralStructures::jungleTemple($this->native, $x, $z),
+				"swamp_hut" => ProceduralStructures::swampHut($this->native, $x, $z),
+				"monument" => ProceduralStructures::monument($this->native, $x, $z),
+				"mineshaft" => ProceduralStructures::mineshaft($this->native, $random, $x, $z),
+				"stronghold" => ProceduralStructures::stronghold($this->native, $random, $x, $z),
+				"abandoned_camp" => ProceduralStructures::abandonedCamp($this->native, $x, $z),
+				"fortress" => ProceduralStructures::fortress($this->native, $x, $z),
+				"end_gateway" => ProceduralStructures::endGateway($this->native, $x, $z),
+				"end_island" => ProceduralStructures::endIsland($random, $this->native, $x, $z),
+				default => [],
 			};
 		}
 		return $this->cache[$key];
