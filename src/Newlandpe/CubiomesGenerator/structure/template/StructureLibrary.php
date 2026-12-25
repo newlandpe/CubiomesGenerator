@@ -15,7 +15,6 @@ use function preg_match;
 use function scandir;
 use function str_replace;
 
-
 /**
  * The templates fetched by bin/fetch-structures.php, parsed once per thread.
  */

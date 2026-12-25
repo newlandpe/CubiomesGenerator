@@ -21,7 +21,6 @@ use function range;
 use function str_starts_with;
 use function substr;
 
-
 /**
  * Populates structure containers using cubiomes loot tables and deterministic loot seeds.
  */

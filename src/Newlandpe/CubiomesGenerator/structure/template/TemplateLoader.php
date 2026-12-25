@@ -35,7 +35,6 @@ use function str_starts_with;
 use function substr;
 use function zlib_decode;
 
-
 /**
  * Reads .mcstructure (Bedrock, little-endian, format_version 1 and 2) and
  * .nbt (Java structure format, big-endian, usually gzipped) templates.

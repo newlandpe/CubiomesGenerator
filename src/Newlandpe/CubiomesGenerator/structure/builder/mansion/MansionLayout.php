@@ -10,7 +10,6 @@ use function count;
 use function max;
 use function min;
 
-
 /**
  * The woodland mansion plan, which the server has in code instead of data: a
  * floor plan on an 11x11 grid of 8x8 cells and the room templates which fill it.

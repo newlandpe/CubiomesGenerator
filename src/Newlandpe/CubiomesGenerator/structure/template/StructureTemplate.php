@@ -10,7 +10,6 @@ use pocketmine\item\Item;
 use function max;
 use function min;
 
-
 /**
  * An immutable structure piece. Positions are relative to its minimum corner;
  * a position without an entry is "void" and leaves the world untouched.

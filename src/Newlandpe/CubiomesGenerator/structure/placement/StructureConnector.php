@@ -20,7 +20,6 @@ use pocketmine\math\Facing;
 use pocketmine\world\World;
 use function count;
 
-
 /**
  * Recomputes neighbor-dependent block states (stair corners and fence, wall,
  * glass pane, and iron bar connections) for freshly populated structure chunks

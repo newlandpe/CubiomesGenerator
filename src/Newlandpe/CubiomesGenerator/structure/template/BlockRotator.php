@@ -24,7 +24,6 @@ use function array_values;
 use function class_uses;
 use function method_exists;
 
-
 /** Turns blocks clockwise around the Y axis, whatever property holds their direction. */
 final class BlockRotator{
 

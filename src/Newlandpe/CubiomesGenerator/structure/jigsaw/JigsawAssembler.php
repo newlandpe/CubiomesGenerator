@@ -16,7 +16,6 @@ use function str_contains;
 use function str_ends_with;
 use function substr;
 
-
 /**
  * A compact take on the vanilla jigsaw algorithm: breadth-first from a start
  * piece, attaching to every jigsaw a random compatible piece of its pool which

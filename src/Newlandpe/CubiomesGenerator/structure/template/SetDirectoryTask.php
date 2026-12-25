@@ -6,7 +6,6 @@ namespace Newlandpe\CubiomesGenerator\structure\template;
 
 use pocketmine\scheduler\AsyncTask;
 
-
 /** Tells a worker thread where the templates are. */
 final class SetDirectoryTask extends AsyncTask{
 

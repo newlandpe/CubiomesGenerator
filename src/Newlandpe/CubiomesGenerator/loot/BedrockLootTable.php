@@ -13,7 +13,6 @@ use function max;
 use function min;
 use function str_replace;
 
-
 /**
  * Rolls the subset of the Bedrock loot table format which village chests use:
  * pools, rolls, weighted "item" and "empty" entries, set_count and set_data.

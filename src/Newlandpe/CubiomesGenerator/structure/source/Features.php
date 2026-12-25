@@ -9,7 +9,6 @@ use function hash;
 use function hexdec;
 use function substr;
 
-
 /**
  * Overworld fossils and coral reefs. Fossils come directly from cubiomes
  * (`getFossilsForChunk`); coral reefs are decorations not covered by cubiomes,
