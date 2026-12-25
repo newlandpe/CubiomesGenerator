@@ -75,14 +75,6 @@ final class JavaBlockTranslator{
 		"decorated_pot" => "flower_pot",
 	];
 
-	/** blocks PocketMine does not implement: left as they are in the world */
-	private const UNSUPPORTED = [
-		"structure_void", "piston", "sticky_piston", "piston_head", "moving_piston", "observer",
-		"dispenser", "dropper", "grindstone", "composter", "scaffolding", "lodestone",
-		"sculk_sensor", "calibrated_sculk_sensor", "sculk_shrieker", "sculk_catalyst", "sculk_vein",
-		"conduit", "turtle_egg", "target", "beehive", "bee_nest",
-	];
-
 	/** @var array<string, Block|false> */
 	private static array $cache = [];
 
@@ -116,10 +108,6 @@ final class JavaBlockTranslator{
 		return $block === false ? null : clone $block;
 	}
 
-	public static function isUnsupported(string $javaName) : bool{
-		return in_array(str_replace("minecraft:", "", $javaName), self::UNSUPPORTED, true);
-	}
-
 	private static function vanilla(string $name) : ?Block{
 		$constant = strtoupper($name);
 		return method_exists(VanillaBlocks::class, $constant) || defined(VanillaBlocks::class . "::$constant")
@@ -145,6 +133,7 @@ final class JavaBlockTranslator{
 			return [($p["color"] === "silver" ? "light_gray" : $p["color"]) . "_$name", []];
 		}
 		return match($name){
+			"piston_head" => [($p["type"] ?? "normal") === "sticky" ? "sticky_piston_head" : "piston_head", $p],
 			"stone" => [$p["variant"] ?? "stone", []],
 			"dirt" => [$p["variant"] ?? "dirt", $p],
 			"smooth_andesite" => ["polished_andesite", []],
@@ -190,7 +179,7 @@ final class JavaBlockTranslator{
 
 	/** @param array<string, string> $p */
 	private static function create(string $name, array $p) : ?Block{
-		if(self::isUnsupported($name) || $name === "jigsaw"){
+		if($name === "structure_void" || $name === "moving_piston" || $name === "jigsaw"){
 			return null;
 		}
 		if($name === "structure_block"){
