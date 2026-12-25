@@ -1,18 +1,23 @@
 #!/usr/bin/env bash
 # End-to-end test on a real PocketMine-MP server.
-# Usage: tests/server/run.sh <php-binary> <PocketMine-MP.phar> [work-dir]
+# Usage: DEVTOOLS_PHAR=/path/to/DevTools.phar tests/server/run.sh <php-binary> <PocketMine-MP.phar> [work-dir]
 set -euo pipefail
 PHP=$(realpath "$1"); PM=$(realpath "$2"); WORK=${3:-$(mktemp -d)}
+DEVTOOLS=$(realpath "${DEVTOOLS_PHAR:?Set DEVTOOLS_PHAR to a DevTools.phar path}")
 ROOT=$(realpath "$(dirname "$0")/../..")
 # the official PocketMine binaries have every required extension built in; set
 # CB_PHP_ARGS="" to use your php.ini (needed when extensions are shared objects)
 read -r -a PHP_ARGS <<< "${CB_PHP_ARGS--n}"
 
-mkdir -p "$WORK/plugins" "$WORK/build/CubiomesGenerator"
-cp "$ROOT/plugin.yml" "$WORK/build/CubiomesGenerator/"
-cp -r "$ROOT/src" "$WORK/build/CubiomesGenerator/src"
-"$PHP" -n -d phar.readonly=0 "$ROOT/tools/build_phar.php" "$WORK/build/CubiomesGenerator" "$WORK/plugins/CubiomesGenerator.phar"
-"$PHP" -n -d phar.readonly=0 "$ROOT/tools/build_phar.php" "$ROOT/tests/server/probe" "$WORK/plugins/CubiomesProbe.phar"
+mkdir -p "$WORK/plugins"
+WORK=$(realpath "$WORK")
+if [ "$DEVTOOLS" != "$WORK/plugins/DevTools.phar" ]; then
+	cp "$DEVTOOLS" "$WORK/plugins/DevTools.phar"
+fi
+mkdir -p "$WORK/plugins/CubiomesGenerator/src" "$WORK/plugins/CubiomesProbe"
+cp "$ROOT/plugin.yml" "$WORK/plugins/CubiomesGenerator/"
+cp -r "$ROOT/src/." "$WORK/plugins/CubiomesGenerator/src/"
+cp -r "$ROOT/tests/server/probe/." "$WORK/plugins/CubiomesProbe/"
 # structures are exercised only if the templates have been fetched
 STRUCTURES=${CB_STRUCTURES:-$ROOT/structures}
 if [ -d "$STRUCTURES/village" ]; then
