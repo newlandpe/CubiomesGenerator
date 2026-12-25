@@ -1,5 +1,7 @@
 # CubiomesGenerator
 
+[![Build](https://github.com/newlandpe/CubiomesGenerator/actions/workflows/build.yml/badge.svg)](https://github.com/newlandpe/CubiomesGenerator/actions/workflows/build.yml)
+
 PocketMine-MP 5.x world generator plugin backed by the `ext-cubiomes` PHP extension.
 The server must have `ext-cubiomes` and `ext-chunkutils2` enabled.
 
