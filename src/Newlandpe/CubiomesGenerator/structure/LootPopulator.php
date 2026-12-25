@@ -31,6 +31,14 @@ final class LootPopulator{
 		"binding_curse" => "binding",
 	];
 
+	/** @var array<string, string> */
+	private const POTION_ALIASES = [
+		"instant_health" => "healing",
+		"instant_damage" => "harming",
+		"speed" => "swiftness",
+		"jump_boost" => "leaping",
+	];
+
 	/**
 	 * @return list<Item>
 	 */
@@ -79,14 +87,19 @@ final class LootPopulator{
 	}
 
 	/**
-	 * @param array{item: string, count: int, enchantments: list<array{id: string, level: int}>} $entry
+	 * @param array{item: string, count: int, enchantments: list<array{id: string, level: int}>, effect: ?array{id: string, duration: int}} $entry
 	 */
 	private static function toItem(array $entry) : ?Item{
 		$name = str_starts_with($entry["item"], "minecraft:") ? substr($entry["item"], 10) : $entry["item"];
+		$parser = StringToItemParser::getInstance();
 		if($name === "book" && $entry["enchantments"] !== []){
 			$item = VanillaItems::ENCHANTED_BOOK();
+		}elseif($name === "potion" && $entry["effect"] !== null){
+			$effId = $entry["effect"]["id"];
+			$potionName = self::POTION_ALIASES[$effId] ?? $effId;
+			$item = $parser->parse("{$potionName}_potion") ?? $parser->parse($name);
 		}else{
-			$item = StringToItemParser::getInstance()->parse($name);
+			$item = $parser->parse($name);
 		}
 		if($item === null){
 			return null;

@@ -61,7 +61,7 @@ final class StructurePlanner{
 	}
 
 	/**
-	 * @param array{type: string, x: int, z: int, y?: int, rotation?: int, fossilIndex?: int, sx?: int, sy?: int, sz?: int, numOreBlocks?: int} $structure an entry of getStructuresForChunk() or Features::near()
+	 * @param array{type: string, x: int, z: int, y?: int, rotation?: int, fossilIndex?: int, sx?: int, sy?: int, sz?: int, numOreBlocks?: int, fixed?: bool} $structure an entry of getStructuresForChunk() or Features::near()
 	 * @return list<PlacedPiece> empty for structures without templates
 	 */
 	public function plan(array $structure) : array{
@@ -101,7 +101,7 @@ final class StructurePlanner{
 				"stronghold" => ProceduralStructures::stronghold($this->native, $random, $x, $z),
 				"abandoned_camp" => ProceduralStructures::abandonedCamp($this->native, $x, $z),
 				"fortress" => ProceduralStructures::fortress($this->native, $x, $z),
-				"end_gateway" => ProceduralStructures::endGateway($this->native, $x, $z),
+				"end_gateway" => ProceduralStructures::endGateway($this->native, $x, $z, $structure["fixed"] ?? false),
 				"end_island" => ProceduralStructures::endIsland($random, $this->native, $x, $z),
 				default => [],
 			};
@@ -406,15 +406,18 @@ final class StructurePlanner{
 	/** @return list<PlacedPiece> */
 	private function netherFossil(Random $random, int $x, int $z) : array{
 		$variant = $this->native->getStructureVariant("nether_fossil", $x, $z);
-		$idx = 1 + ($variant !== null ? ($variant["start"] % 14) : $random->nextBoundedInt(14));
+		if($variant === null){
+			return [];
+		}
+		$idx = 1 + ($variant["start"] % 14);
 		$template = $this->template("nether_fossils/fossil_$idx");
 		if($template === null){
 			return [];
 		}
-		$rot = $variant !== null ? ($variant["rotation"] & 3) : $random->nextBoundedInt(4);
-		$px = $x + ($variant !== null ? $variant["x"] : $random->nextBoundedInt(16));
-		$pz = $z + ($variant !== null ? $variant["z"] : $random->nextBoundedInt(16));
-		$py = max(32, min(108, $variant !== null ? $variant["y"] : (34 + $random->nextBoundedInt(60))));
+		$rot = $variant["rotation"] & 3;
+		$px = $x + $variant["x"];
+		$pz = $z + $variant["z"];
+		$py = max(32, min(108, $variant["y"]));
 		return [new PlacedPiece($template->rotated($rot), $px, $py, $pz)];
 	}
 
@@ -448,10 +451,10 @@ final class StructurePlanner{
 
 	/** @return list<PlacedPiece> */
 	private function endCity(int $x, int $z) : array{
-		$ground = $this->surface($x + 8, $z + 8);
-		if($ground < 50){
+		if(!$this->native->isViableEndCityTerrain($x, $z)){
 			return [];
 		}
+		$ground = max(50, $this->surface($x + 8, $z + 8));
 		$nativePieces = $this->native->getStructurePieces("end_city", $x, $z, 256);
 		if($nativePieces === []){
 			return [];

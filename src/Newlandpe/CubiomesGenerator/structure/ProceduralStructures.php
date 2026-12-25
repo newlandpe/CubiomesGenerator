@@ -911,10 +911,19 @@ final class ProceduralStructures{
 	}
 
 	/** @return list<PlacedPiece> */
-	public static function endGateway(WorldGenerator $native, int $x, int $z) : array{
-		$ground = $native->getSurfaceHeight($x + 8, $z + 8);
-		if($ground < 50){
-			return [];
+	public static function endGateway(WorldGenerator $native, int $x, int $z, bool $fixed = false) : array{
+		if(!$fixed){
+			$ground = $native->getSurfaceHeight($x + 8, $z + 8);
+			if($ground < 50){
+				return [];
+			}
+			$px = $x + 7;
+			$pz = $z + 7;
+			$py = min(self::NETHER_END_MAX_Y - 5, $ground + 10);
+		}else{
+			$px = $x - 1;
+			$pz = $z - 1;
+			$py = 75;
 		}
 		$bedrock = VanillaBlocks::BEDROCK()->getStateId();
 		$blocks = [];
@@ -930,8 +939,7 @@ final class ProceduralStructures{
 		$blocks[self::idx(2, 3, 1, $sy, $sz)] = $bedrock;
 		$blocks[self::idx(1, 3, 0, $sy, $sz)] = $bedrock;
 		$blocks[self::idx(1, 3, 2, $sy, $sz)] = $bedrock;
-		$py = min(self::NETHER_END_MAX_Y - $sy, $ground + 10);
-		return [new PlacedPiece(new StructureTemplate(3, $sy, $sz, $blocks), $x + 7, $py, $z + 7)];
+		return [new PlacedPiece(new StructureTemplate(3, $sy, $sz, $blocks), $px, $py, $pz)];
 	}
 
 	/** @return list<PlacedPiece> */

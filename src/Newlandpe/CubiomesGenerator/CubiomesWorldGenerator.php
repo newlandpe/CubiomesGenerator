@@ -5,11 +5,15 @@ declare(strict_types=1);
 namespace Newlandpe\CubiomesGenerator;
 
 use Cubiomes\WorldGenerator;
+use Newlandpe\CubiomesGenerator\structure\JavaBlockTranslator;
 use pocketmine\block\utils\DyeColor;
 use pocketmine\block\VanillaBlocks;
 use pocketmine\math\Vector3;
 use pocketmine\world\generator\InvalidGeneratorOptionsException;
+use function explode;
 use function max;
+use function str_contains;
+use function trim;
 
 /**
  * PocketMine creates one instance per AsyncWorker thread, so every thread owns
@@ -47,15 +51,57 @@ final class CubiomesWorldGenerator extends AbstractCubiomesGenerator{
 		"newest" => \Cubiomes\MC_NEWEST,
 	];
 
+	private const FLAGS = [
+		"large_biomes" => \Cubiomes\LARGE_BIOMES,
+		"force_ocean_variants" => \Cubiomes\FORCE_OCEAN_VARIANTS,
+	];
+
 	public function __construct(int $seed, string $preset){
 		parent::__construct($seed, $preset, \Cubiomes\DIM_OVERWORLD);
 	}
 
 	/** @throws InvalidGeneratorOptionsException */
 	public static function parseVersion(string $preset) : int{
-		return self::VERSIONS[$preset] ?? throw new InvalidGeneratorOptionsException(
-			"Unknown cubiomes generator option \"$preset\" (expected 1.13..1.21.11, 26.1..26.4, newest or empty)"
+		self::parseFlags($preset);
+		if(str_contains($preset, ":")){
+			[$versionPart] = explode(":", $preset, 2);
+		}elseif($preset !== "" && !isset(self::VERSIONS[$preset])){
+			//standalone flag preset such as "large_biomes"
+			return \Cubiomes\MC_1_21;
+		}else{
+			$versionPart = $preset;
+		}
+		return self::VERSIONS[$versionPart] ?? throw new InvalidGeneratorOptionsException(
+			"Unknown cubiomes generator option \"$preset\" (expected [1.13..1.21.11|26.1..26.4|newest][:large_biomes,force_ocean_variants])"
 		);
+	}
+
+	/** @throws InvalidGeneratorOptionsException */
+	public static function parseFlags(string $preset) : int{
+		if($preset === ""){
+			return 0;
+		}
+		if(str_contains($preset, ":")){
+			[, $flagPart] = explode(":", $preset, 2);
+		}elseif(isset(self::VERSIONS[$preset])){
+			return 0;
+		}else{
+			$flagPart = $preset;
+		}
+		if($flagPart === ""){
+			return 0;
+		}
+		$flags = 0;
+		foreach(explode(",", $flagPart) as $name){
+			$name = trim($name);
+			if($name === ""){
+				continue;
+			}
+			$flags |= self::FLAGS[$name] ?? throw new InvalidGeneratorOptionsException(
+				"Unknown cubiomes generator flag \"$name\" (expected large_biomes or force_ocean_variants)"
+			);
+		}
+		return $flags;
 	}
 
 	public static function findSpawn(int $seed, int $dimension = \Cubiomes\DIM_OVERWORLD) : Vector3{
@@ -94,6 +140,7 @@ final class CubiomesWorldGenerator extends AbstractCubiomesGenerator{
 			"andesite" => VanillaBlocks::ANDESITE(),
 			"tuff" => VanillaBlocks::TUFF(),
 			"clay" => VanillaBlocks::CLAY(),
+			"infested_stone" => JavaBlockTranslator::translate("minecraft:infested_stone", []) ?? VanillaBlocks::STONE(),
 			"coal_ore" => VanillaBlocks::COAL_ORE(),
 			"deepslate_coal_ore" => VanillaBlocks::DEEPSLATE_COAL_ORE(),
 			"iron_ore" => VanillaBlocks::IRON_ORE(),

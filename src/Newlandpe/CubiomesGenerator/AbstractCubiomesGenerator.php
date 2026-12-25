@@ -29,16 +29,20 @@ abstract class AbstractCubiomesGenerator extends Generator{
 	protected WorldGenerator $native;
 	protected int $mcVersion;
 	protected int $dimension;
+	protected int $flags;
 	private ?StructurePlanner $planner = null;
 	private ?StructureLibrary $library = null;
 	/** @var list<array{x: int, z: int}>|null */
 	private ?array $strongholds = null;
+	/** @var list<array{x: int, z: int}>|null */
+	private ?array $fixedEndGateways = null;
 
 	public function __construct(int $seed, string $preset, int $dimension){
 		parent::__construct($seed, $preset);
 		$this->mcVersion = CubiomesWorldGenerator::parseVersion($preset);
+		$this->flags = CubiomesWorldGenerator::parseFlags($preset);
 		$this->dimension = $dimension;
-		$this->native = new WorldGenerator($seed, CubiomesWorldGenerator::blockStateMap(), $this->mcVersion, $dimension);
+		$this->native = new WorldGenerator($seed, CubiomesWorldGenerator::blockStateMap(), $this->mcVersion, $dimension, $this->flags);
 	}
 
 	public function generateChunk(ChunkManager $world, int $chunkX, int $chunkZ) : void{
@@ -70,8 +74,46 @@ abstract class AbstractCubiomesGenerator extends Generator{
 		return $this->dimension;
 	}
 
+	public function getFlags() : int{
+		return $this->flags;
+	}
+
 	public function isSlimeChunk(int $chunkX, int $chunkZ) : bool{
 		return $this->native->isSlimeChunk($chunkX, $chunkZ);
+	}
+
+	/** @return list<array{x: int, z: int}> */
+	public function getFixedEndGateways() : array{
+		return $this->fixedEndGateways ??= $this->native->getFixedEndGateways();
+	}
+
+	/** @return array{chunkX: int, chunkZ: int, x: int, z: int} */
+	public function getLinkedEndGateway(int $srcX, int $srcZ) : array{
+		return $this->native->getLinkedEndGateway($srcX, $srcZ);
+	}
+
+	/** @return array{small: int, church: int, library: int, woodHut: int, butcher: int, farmLarge: int, farmSmall: int, blacksmith: int, large: int} */
+	public function getVillageHouseList(int $chunkX, int $chunkZ) : array{
+		return $this->native->getVillageHouseList($chunkX, $chunkZ);
+	}
+
+	/**
+	 * @param list<int> $required
+	 * @param list<int> $excluded
+	 * @param list<int> $matchAny
+	 */
+	public function checkForBiomes(int $x, int $z, int $w, int $h, array $required, array $excluded = [], array $matchAny = [], int $scale = 4, int $y = 0) : bool{
+		return $this->native->checkForBiomes($x, $z, $w, $h, $required, $excluded, $matchAny, $scale, $y);
+	}
+
+	/** @return list<array{x: int, z: int, size: int}> */
+	public function getBiomeCenters(int $x, int $z, int $w, int $h, int $biomeId, int $minSize = 1, int $tolerance = 1, int $limit = 64) : array{
+		return $this->native->getBiomeCenters($x, $z, $w, $h, $biomeId, $minSize, $tolerance, $limit);
+	}
+
+	/** @param list<int> $targetBiomes */
+	public function monteCarloBiomes(int $x, int $z, int $w, int $h, array $targetBiomes, float $coverage, float $confidence = 0.95, int $scale = 4, int $y = 0) : bool{
+		return $this->native->monteCarloBiomes($x, $z, $w, $h, $targetBiomes, $coverage, $confidence, $scale, $y);
 	}
 
 	/**
@@ -97,6 +139,14 @@ abstract class AbstractCubiomesGenerator extends Generator{
 			foreach($this->strongholds as $sh){
 				if(abs($sh["x"] - $cx) <= 136 && abs($sh["z"] - $cz) <= 136){
 					$structures[] = ["type" => "stronghold", "x" => $sh["x"], "z" => $sh["z"]];
+				}
+			}
+		}elseif($this->dimension === \Cubiomes\DIM_END){
+			$cx = ($chunkX << 4) + 8;
+			$cz = ($chunkZ << 4) + 8;
+			foreach($this->getFixedEndGateways() as $gw){
+				if(abs($gw["x"] - $cx) <= 16 && abs($gw["z"] - $cz) <= 16){
+					$structures[] = ["type" => "end_gateway", "x" => $gw["x"], "z" => $gw["z"], "fixed" => true];
 				}
 			}
 		}
