@@ -33,47 +33,57 @@ final class CubiomesWorldGenerator extends Generator{
 
 	private const VERSIONS = [
 		"" => \Cubiomes\MC_1_21,
+		"1.13" => \Cubiomes\MC_1_13,
+		"1.14" => \Cubiomes\MC_1_14,
+		"1.15" => \Cubiomes\MC_1_15,
+		"1.16.1" => \Cubiomes\MC_1_16_1,
+		"1.16" => \Cubiomes\MC_1_16,
+		"1.17" => \Cubiomes\MC_1_17,
 		"1.18" => \Cubiomes\MC_1_18,
+		"1.19.2" => \Cubiomes\MC_1_19_2,
 		"1.19" => \Cubiomes\MC_1_19,
 		"1.20" => \Cubiomes\MC_1_20,
+		"1.21.1" => \Cubiomes\MC_1_21_1,
+		"1.21.3" => \Cubiomes\MC_1_21_3,
+		"1.21.4" => \Cubiomes\MC_1_21_4,
+		"1.21.5" => \Cubiomes\MC_1_21_5,
+		"1.21.6" => \Cubiomes\MC_1_21_6,
+		"1.21.9" => \Cubiomes\MC_1_21_9,
+		"1.21.11" => \Cubiomes\MC_1_21_11,
 		"1.21" => \Cubiomes\MC_1_21,
+		"26.1" => \Cubiomes\MC_26_1,
+		"26.2" => \Cubiomes\MC_26_2,
+		"26.3" => \Cubiomes\MC_26_3,
+		"26.4" => \Cubiomes\MC_26_4,
+		"newest" => \Cubiomes\MC_NEWEST,
 	];
 
 	private WorldGenerator $native;
+	private int $mcVersion;
 	private ?StructurePlanner $planner = null;
 	private ?StructureLibrary $library = null;
 
 	public function __construct(int $seed, string $preset){
 		parent::__construct($seed, $preset);
-		$this->native = new WorldGenerator($seed, self::blockStateMap(), self::parseVersion($preset));
+		$this->mcVersion = self::parseVersion($preset);
+		$this->native = new WorldGenerator($seed, self::blockStateMap(), $this->mcVersion);
 	}
 
 	/** @throws InvalidGeneratorOptionsException */
 	public static function parseVersion(string $preset) : int{
 		return self::VERSIONS[$preset] ?? throw new InvalidGeneratorOptionsException(
-			"Unknown cubiomes generator option \"$preset\" (expected 1.18, 1.19, 1.20, 1.21 or empty)"
+			"Unknown cubiomes generator option \"$preset\" (expected 1.13..1.21.11, 26.1..26.4, newest or empty)"
 		);
 	}
 
-	/**
-	 * First dry land found walking away from the origin. The height does not
-	 * depend on the version, only biomes do.
-	 */
-	public static function findSpawn(int $seed) : Vector3{
-		$native = new WorldGenerator($seed, self::blockStateMap());
-		for($radius = 0; $radius <= 4096; $radius += 64){
-			foreach([[$radius, 0], [0, $radius], [-$radius, 0], [0, -$radius]] as [$x, $z]){
-				$y = $native->getSurfaceHeight($x, $z);
-				if($y >= 63){
-					return new Vector3($x, $y + 2, $z);
-				}
-			}
-		}
-		return new Vector3(0, max(64, $native->getSurfaceHeight(0, 0) + 2), 0);
+	public static function findSpawn(int $seed, int $dimension = \Cubiomes\DIM_OVERWORLD) : Vector3{
+		$native = new WorldGenerator($seed, self::blockStateMap(), \Cubiomes\MC_1_21, $dimension);
+		$spawn = $native->getSpawn();
+		return new Vector3($spawn["x"], max($dimension === \Cubiomes\DIM_OVERWORLD ? 64 : 32, $spawn["y"] + 2), $spawn["z"]);
 	}
 
 	/** @return array<string, int> */
-	private static function blockStateMap() : array{
+	public static function blockStateMap() : array{
 		$blocks = [
 			"air" => VanillaBlocks::AIR(),
 			"stone" => VanillaBlocks::STONE(),
@@ -97,6 +107,11 @@ final class CubiomesWorldGenerator extends Generator{
 			"podzol" => VanillaBlocks::PODZOL(),
 			"mud" => VanillaBlocks::MUD(),
 			"calcite" => VanillaBlocks::CALCITE(),
+			"granite" => VanillaBlocks::GRANITE(),
+			"diorite" => VanillaBlocks::DIORITE(),
+			"andesite" => VanillaBlocks::ANDESITE(),
+			"tuff" => VanillaBlocks::TUFF(),
+			"clay" => VanillaBlocks::CLAY(),
 			"coal_ore" => VanillaBlocks::COAL_ORE(),
 			"deepslate_coal_ore" => VanillaBlocks::DEEPSLATE_COAL_ORE(),
 			"iron_ore" => VanillaBlocks::IRON_ORE(),
@@ -136,6 +151,18 @@ final class CubiomesWorldGenerator extends Generator{
 			"sugar_cane" => VanillaBlocks::SUGARCANE(),
 			"cactus" => VanillaBlocks::CACTUS(),
 			"dead_bush" => VanillaBlocks::DEAD_BUSH(),
+			"netherrack" => VanillaBlocks::NETHERRACK(),
+			"soul_sand" => VanillaBlocks::SOUL_SAND(),
+			"soul_soil" => VanillaBlocks::SOUL_SOIL(),
+			"basalt" => VanillaBlocks::BASALT(),
+			"blackstone" => VanillaBlocks::BLACKSTONE(),
+			"crimson_nylium" => VanillaBlocks::CRIMSON_NYLIUM(),
+			"warped_nylium" => VanillaBlocks::WARPED_NYLIUM(),
+			"magma" => VanillaBlocks::MAGMA(),
+			"nether_quartz_ore" => VanillaBlocks::NETHER_QUARTZ_ORE(),
+			"nether_gold_ore" => VanillaBlocks::NETHER_GOLD_ORE(),
+			"ancient_debris" => VanillaBlocks::ANCIENT_DEBRIS(),
+			"end_stone" => VanillaBlocks::END_STONE(),
 		];
 		$map = [];
 		foreach($blocks as $name => $block){
@@ -163,6 +190,10 @@ final class CubiomesWorldGenerator extends Generator{
 		if($chunk !== null && $pieces !== []){
 			(new StructurePlacer($this->native))->place($chunk, $chunkX, $chunkZ, $pieces);
 		}
+	}
+
+	public function getMcVersion() : int{
+		return $this->mcVersion;
 	}
 
 	/**
