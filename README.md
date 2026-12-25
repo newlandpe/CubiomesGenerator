@@ -5,6 +5,13 @@
 PocketMine-MP 5.x world generator plugin backed by the `ext-cubiomes` PHP extension.
 The server must have `ext-cubiomes` and `ext-chunkutils2` enabled.
 
+## Features
+
+- **Cubiomes Terrain and Biomes:** Generates terrain and biome maps with `ext-cubiomes`, with presets for Minecraft 1.18 through 1.21 and the newest supported version.
+- **Seed-Based Spawn Search:** Finds a dry-land spawn position near the world origin.
+- **Structure Generation:** Places villages, pillager outposts, trail ruins, ancient cities, igloos, shipwrecks, ocean ruins, ruined portals, mansions, fossils, and coral reefs from downloaded structure templates.
+- **Async-Safe Generation:** Uses an independent native generator instance per worker for chunk generation.
+
 ## Plugin tests
 
 The CLI test needs PocketMine-MP source (`PM_SRC`) and the native extension loaded:
