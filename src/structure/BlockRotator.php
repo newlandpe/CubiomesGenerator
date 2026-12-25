@@ -67,7 +67,8 @@ final class BlockRotator{
 			foreach($connected as $face => $value){
 				$block->setConnectedAt($face, $value);
 			}
-		}elseif($block instanceof Vine || isset((class_uses($block) ?: [])[MultiAnyFacingTrait::class])){
+		}elseif(($block instanceof Vine || isset((class_uses($block) ?: [])[MultiAnyFacingTrait::class]))
+			&& method_exists($block, "getFaces") && method_exists($block, "setFaces")){
 			$faces = [];
 			foreach($block->getFaces() as $face){
 				$faces[] = self::facing($face, $turns);
@@ -119,7 +120,8 @@ final class BlockRotator{
 			foreach($connected as $side => $value){
 				$block->setConnectedAt($side, $value);
 			}
-		}elseif($block instanceof Vine || isset((class_uses($block) ?: [])[MultiAnyFacingTrait::class])){
+		}elseif(($block instanceof Vine || isset((class_uses($block) ?: [])[MultiAnyFacingTrait::class]))
+			&& method_exists($block, "getFaces") && method_exists($block, "setFaces")){
 			$block->setFaces(array_map($face, array_values($block->getFaces())));
 		}elseif(method_exists($block, "getFacing") && method_exists($block, "setFacing")){
 			$facing = $block->getFacing();
