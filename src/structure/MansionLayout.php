@@ -75,7 +75,7 @@ final class MansionLayout{
 		return $layout->pieces;
 	}
 
-	/** @param list<int> $grid */
+	/** @param array<int, int> $grid */
 	private static function get(array $grid, int $x, int $y) : int{
 		return $x >= 0 && $y >= 0 && $x < self::SIZE && $y < self::SIZE ? $grid[$y * self::SIZE + $x] : self::BLOCKED;
 	}
@@ -91,7 +91,7 @@ final class MansionLayout{
 		}
 	}
 
-	/** @param list<int> $grid */
+	/** @param array<int, int> $grid */
 	private static function setIfEmpty(array &$grid, int $x, int $y, int $value) : void{
 		if(self::get($grid, $x, $y) === 0){
 			self::fill($grid, $x, $y, $x, $y, $value);
@@ -144,7 +144,7 @@ final class MansionLayout{
 		$this->floors[2] = $this->rooms($this->third, $this->floors[2]);
 	}
 
-	/** @param list<int> $grid */
+	/** @param array<int, int> $grid */
 	private function corridor(array &$grid, int $x, int $y, int $direction, int $length) : void{
 		if($length <= 0){
 			return;
