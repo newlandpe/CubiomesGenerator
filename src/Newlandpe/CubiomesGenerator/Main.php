@@ -6,6 +6,7 @@ namespace Newlandpe\CubiomesGenerator;
 
 use Newlandpe\CubiomesGenerator\structure\LootPopulator;
 use Newlandpe\CubiomesGenerator\structure\SetDirectoryTask;
+use Newlandpe\CubiomesGenerator\structure\StructureConnector;
 use Newlandpe\CubiomesGenerator\structure\StructureLibrary;
 use Newlandpe\CubiomesGenerator\structure\StructurePlacer;
 use pocketmine\block\tile\Barrel;
@@ -145,6 +146,9 @@ final class Main extends PluginBase implements Listener{
 					}
 				}
 			}
+		}
+		if($pieces !== []){
+			StructureConnector::connectChunk($world, $x, $z, $pieces, $minY, $maxY);
 		}
 	}
 

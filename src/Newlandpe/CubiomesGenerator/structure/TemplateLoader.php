@@ -311,6 +311,9 @@ final class TemplateLoader{
 				}
 			}
 			$name = $entry->getString("Name");
+			if($legacy && str_ends_with($name, "_stairs")){
+				unset($properties["shape"]);
+			}
 			$palette[] = [$name, $properties, $name === "minecraft:jigsaw" ? null : JavaBlockTranslator::translate(
 				$legacy && $name === "minecraft:stone_stairs" ? "minecraft:cobblestone_stairs" : $name, $properties)];
 		}

@@ -30,7 +30,14 @@ use Newlandpe\CubiomesGenerator\structure\StructureTemplate;
 use Newlandpe\CubiomesGenerator\structure\TemplateException;
 use Newlandpe\CubiomesGenerator\structure\TemplateLoader;
 use pocketmine\block\Block;
+use pocketmine\block\Rail;
+use pocketmine\block\RuntimeBlockStateRegistry;
+use pocketmine\block\Stair;
+use pocketmine\block\utils\CopperMaterial;
+use pocketmine\block\utils\CopperOxidation;
+use pocketmine\block\utils\StairShape;
 use pocketmine\block\VanillaBlocks;
+use pocketmine\data\bedrock\block\BlockLegacyMetadata;
 use pocketmine\item\SplashPotion;
 use pocketmine\math\Facing;
 use pocketmine\nbt\BigEndianNbtSerializer;
@@ -128,6 +135,67 @@ check($t->getFacing() === Facing::EAST && $t->isUpsideDown(), "final_state strin
 check(JavaBlockTranslator::translate("minecraft:grass", [])->getTypeId() === VanillaBlocks::TALL_GRASS()->getTypeId()
 	&& JavaBlockTranslator::translate("minecraft:snow_block", [])->getTypeId() === VanillaBlocks::SNOW()->getTypeId()
 	&& JavaBlockTranslator::translate("minecraft:cyan_bed", ["part" => "head", "facing" => "west"])->isHeadPart(), "renamed and coloured blocks");
+
+$waxedCopper = JavaBlockTranslator::translate("minecraft:waxed_copper_block", []);
+check($waxedCopper instanceof CopperMaterial && $waxedCopper->isWaxed() && $waxedCopper->getOxidation() === CopperOxidation::NONE,
+	"waxed_copper_block translates as waxed CopperMaterial");
+$oxStairs = JavaBlockTranslator::translate("minecraft:waxed_oxidized_cut_copper_stairs", ["facing" => "east", "half" => "top"]);
+check($oxStairs instanceof CopperMaterial && $oxStairs->isWaxed() && $oxStairs->getOxidation() === CopperOxidation::OXIDIZED && $oxStairs instanceof Stair && $oxStairs->isUpsideDown(),
+	"waxed_oxidized_cut_copper_stairs preserves oxidation, waxing and facing");
+$expGrate = JavaBlockTranslator::translate("minecraft:exposed_copper_grate", []);
+check($expGrate instanceof CopperMaterial && !$expGrate->isWaxed() && $expGrate->getOxidation() === CopperOxidation::EXPOSED,
+	"exposed_copper_grate translates with exposed oxidation");
+$wBulb = JavaBlockTranslator::translate("minecraft:weathered_copper_bulb", ["lit" => "true"]);
+check($wBulb instanceof CopperMaterial && !$wBulb->isWaxed() && $wBulb->getOxidation() === CopperOxidation::WEATHERED,
+	"weathered_copper_bulb translates with weathered oxidation");
+$smoothAndesite = JavaBlockTranslator::translate("minecraft:stone", ["variant" => "smooth_andesite"]);
+check($smoothAndesite !== null && $smoothAndesite->getTypeId() === VanillaBlocks::POLISHED_ANDESITE()->getTypeId(),
+	"legacy stone[variant=smooth_andesite] translates to polished_andesite");
+
+$railNS = JavaBlockTranslator::translate("minecraft:rail", ["shape" => "north_south"]);
+$railEW = JavaBlockTranslator::translate("minecraft:rail", ["shape" => "east_west"]);
+$railAsc = JavaBlockTranslator::translate("minecraft:rail", ["shape" => "ascending_north"]);
+$railCurve = JavaBlockTranslator::translate("minecraft:rail", ["shape" => "south_east"]);
+check($railNS instanceof Rail && $railNS->getShape() === BlockLegacyMetadata::RAIL_STRAIGHT_NORTH_SOUTH
+	&& $railEW instanceof Rail && $railEW->getShape() === BlockLegacyMetadata::RAIL_STRAIGHT_EAST_WEST
+	&& $railAsc instanceof Rail && $railAsc->getShape() === BlockLegacyMetadata::RAIL_ASCENDING_NORTH
+	&& $railCurve instanceof Rail && $railCurve->getShape() === BlockLegacyMetadata::RAIL_CURVE_SOUTHEAST,
+	"rail shape properties translate accurately");
+$rotRail = BlockRotator::rotate($railNS, 1);
+$rotCurve = BlockRotator::rotate($railCurve, 1);
+$mirCurveX = BlockRotator::mirror($railCurve, true);
+$mirAscZ = BlockRotator::mirror($railAsc, false);
+check($rotRail instanceof Rail && $rotRail->getShape() === BlockLegacyMetadata::RAIL_STRAIGHT_EAST_WEST
+	&& $rotCurve instanceof Rail && $rotCurve->getShape() === BlockLegacyMetadata::RAIL_CURVE_SOUTHWEST
+	&& $mirCurveX instanceof Rail && $mirCurveX->getShape() === BlockLegacyMetadata::RAIL_CURVE_SOUTHWEST
+	&& $mirAscZ instanceof Rail && $mirAscZ->getShape() === BlockLegacyMetadata::RAIL_ASCENDING_SOUTH,
+	"BlockRotator rotates and mirrors rails");
+$poweredRail = JavaBlockTranslator::translate("minecraft:powered_rail", ["shape" => "east_west"]);
+$rotPowered = BlockRotator::rotate($poweredRail, 1);
+check($poweredRail instanceof pocketmine\block\StraightOnlyRail && $poweredRail->getShape() === BlockLegacyMetadata::RAIL_STRAIGHT_EAST_WEST
+	&& $rotPowered instanceof pocketmine\block\StraightOnlyRail && $rotPowered->getShape() === BlockLegacyMetadata::RAIL_STRAIGHT_NORTH_SOUTH,
+	"powered rail translates and rotates");
+
+$legacyStairRoot = CompoundTag::create()
+	->setInt("DataVersion", 0)
+	->setTag("size", new ListTag([new IntTag(1), new IntTag(1), new IntTag(1)], NBT::TAG_Int))
+	->setTag("palette", new ListTag([
+		CompoundTag::create()
+			->setString("Name", "minecraft:dark_oak_stairs")
+			->setTag("Properties", CompoundTag::create()
+				->setString("facing", "north")
+				->setString("half", "bottom")
+				->setString("shape", "outer_right")),
+	], NBT::TAG_Compound))
+	->setTag("blocks", new ListTag([
+		CompoundTag::create()
+			->setTag("pos", new ListTag([new IntTag(0), new IntTag(0), new IntTag(0)], NBT::TAG_Int))
+			->setInt("state", 0),
+	], NBT::TAG_Compound));
+$legacyStairTpl = TemplateLoader::parseJava((new BigEndianNbtSerializer())->write(new TreeRoot($legacyStairRoot)));
+$legacyStairBlock = RuntimeBlockStateRegistry::getInstance()->fromStateId($legacyStairTpl->blocks[0]);
+check($legacyStairBlock instanceof Stair && $legacyStairBlock->getShape() === StairShape::STRAIGHT,
+	"legacy pre-1.13 stair ignores bogus outer_right shape");
 
 echo "-- Slime chunks\n";
 $slimeGen = new CubiomesWorldGenerator(12345, "");
@@ -285,6 +353,28 @@ foreach(["buried_treasure", "desert_well", "geode", "desert_pyramid", "jungle_te
 			}
 			check($clearanceOk, "mineshaft corridor beams keep 2-block-tall clearance above floor");
 		}
+		$railMismatch = 0;
+		$railsChecked = 0;
+		$registry = RuntimeBlockStateRegistry::getInstance();
+		foreach($pieces as $piece){
+			$t = $piece->template;
+			if($t->sizeY !== 4 || !(($t->sizeX === 3 && $t->sizeZ >= 10) || ($t->sizeZ === 3 && $t->sizeX >= 10))){
+				continue;
+			}
+			$expectedShape = $t->sizeX >= $t->sizeZ
+				? BlockLegacyMetadata::RAIL_STRAIGHT_EAST_WEST
+				: BlockLegacyMetadata::RAIL_STRAIGHT_NORTH_SOUTH;
+			foreach($t->blocks as $id){
+				$b = $registry->fromStateId($id);
+				if($b instanceof Rail){
+					++$railsChecked;
+					if($b->getShape() !== $expectedShape){
+						++$railMismatch;
+					}
+				}
+			}
+		}
+		check($railMismatch === 0, "mineshaft rails align with corridor axis ($railsChecked checked, $railMismatch mismatched)");
 	}
 }
 $shs = $owNative->getStrongholds(3);

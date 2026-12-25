@@ -7,14 +7,17 @@ namespace Newlandpe\CubiomesGenerator\structure;
 use pocketmine\block\Block;
 use pocketmine\block\Door;
 use pocketmine\block\Lever;
+use pocketmine\block\Rail;
 use pocketmine\block\RuntimeBlockStateRegistry;
-use pocketmine\block\utils\LeverFacing;
-use pocketmine\block\utils\WallConnectionType;
 use pocketmine\block\Stair;
+use pocketmine\block\StraightOnlyRail;
+use pocketmine\block\utils\LeverFacing;
 use pocketmine\block\utils\MultiAnyFacingTrait;
 use pocketmine\block\utils\StairShape;
+use pocketmine\block\utils\WallConnectionType;
 use pocketmine\block\Vine;
 use pocketmine\block\Wall;
+use pocketmine\data\bedrock\block\BlockLegacyMetadata;
 use pocketmine\math\Axis;
 use pocketmine\math\Facing;
 use function class_uses;
@@ -78,6 +81,24 @@ final class BlockRotator{
 				$faces[] = self::facing($face, $turns);
 			}
 			$block->setFaces($faces);
+		}elseif($block instanceof Rail || $block instanceof StraightOnlyRail){
+			$shape = $block->getShape();
+			for($i = 0; $i < $turns; ++$i){
+				$shape = match($shape){
+					BlockLegacyMetadata::RAIL_STRAIGHT_NORTH_SOUTH => BlockLegacyMetadata::RAIL_STRAIGHT_EAST_WEST,
+					BlockLegacyMetadata::RAIL_STRAIGHT_EAST_WEST => BlockLegacyMetadata::RAIL_STRAIGHT_NORTH_SOUTH,
+					BlockLegacyMetadata::RAIL_ASCENDING_NORTH => BlockLegacyMetadata::RAIL_ASCENDING_EAST,
+					BlockLegacyMetadata::RAIL_ASCENDING_EAST => BlockLegacyMetadata::RAIL_ASCENDING_SOUTH,
+					BlockLegacyMetadata::RAIL_ASCENDING_SOUTH => BlockLegacyMetadata::RAIL_ASCENDING_WEST,
+					BlockLegacyMetadata::RAIL_ASCENDING_WEST => BlockLegacyMetadata::RAIL_ASCENDING_NORTH,
+					BlockLegacyMetadata::RAIL_CURVE_NORTHEAST => BlockLegacyMetadata::RAIL_CURVE_SOUTHEAST,
+					BlockLegacyMetadata::RAIL_CURVE_SOUTHEAST => BlockLegacyMetadata::RAIL_CURVE_SOUTHWEST,
+					BlockLegacyMetadata::RAIL_CURVE_SOUTHWEST => BlockLegacyMetadata::RAIL_CURVE_NORTHWEST,
+					BlockLegacyMetadata::RAIL_CURVE_NORTHWEST => BlockLegacyMetadata::RAIL_CURVE_NORTHEAST,
+					default => $shape,
+				};
+			}
+			$block->setShape($shape);
 		}elseif(method_exists($block, "getFacing") && method_exists($block, "setFacing")){
 			$facing = $block->getFacing();
 			if(is_int($facing)){
@@ -130,6 +151,26 @@ final class BlockRotator{
 		}elseif(($block instanceof Vine || isset((class_uses($block) ?: [])[MultiAnyFacingTrait::class]))
 			&& method_exists($block, "getFaces") && method_exists($block, "setFaces")){
 			$block->setFaces(array_map($face, array_values($block->getFaces())));
+		}elseif($block instanceof Rail || $block instanceof StraightOnlyRail){
+			$shape = $block->getShape();
+			$shape = $flipX ? match($shape){
+				BlockLegacyMetadata::RAIL_ASCENDING_EAST => BlockLegacyMetadata::RAIL_ASCENDING_WEST,
+				BlockLegacyMetadata::RAIL_ASCENDING_WEST => BlockLegacyMetadata::RAIL_ASCENDING_EAST,
+				BlockLegacyMetadata::RAIL_CURVE_NORTHEAST => BlockLegacyMetadata::RAIL_CURVE_NORTHWEST,
+				BlockLegacyMetadata::RAIL_CURVE_NORTHWEST => BlockLegacyMetadata::RAIL_CURVE_NORTHEAST,
+				BlockLegacyMetadata::RAIL_CURVE_SOUTHEAST => BlockLegacyMetadata::RAIL_CURVE_SOUTHWEST,
+				BlockLegacyMetadata::RAIL_CURVE_SOUTHWEST => BlockLegacyMetadata::RAIL_CURVE_SOUTHEAST,
+				default => $shape,
+			} : match($shape){
+				BlockLegacyMetadata::RAIL_ASCENDING_NORTH => BlockLegacyMetadata::RAIL_ASCENDING_SOUTH,
+				BlockLegacyMetadata::RAIL_ASCENDING_SOUTH => BlockLegacyMetadata::RAIL_ASCENDING_NORTH,
+				BlockLegacyMetadata::RAIL_CURVE_NORTHEAST => BlockLegacyMetadata::RAIL_CURVE_SOUTHEAST,
+				BlockLegacyMetadata::RAIL_CURVE_SOUTHEAST => BlockLegacyMetadata::RAIL_CURVE_NORTHEAST,
+				BlockLegacyMetadata::RAIL_CURVE_NORTHWEST => BlockLegacyMetadata::RAIL_CURVE_SOUTHWEST,
+				BlockLegacyMetadata::RAIL_CURVE_SOUTHWEST => BlockLegacyMetadata::RAIL_CURVE_NORTHWEST,
+				default => $shape,
+			};
+			$block->setShape($shape);
 		}elseif(method_exists($block, "getFacing") && method_exists($block, "setFacing")){
 			$facing = $block->getFacing();
 			if(is_int($facing)){

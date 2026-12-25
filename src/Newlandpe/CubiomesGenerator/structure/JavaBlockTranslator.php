@@ -8,11 +8,15 @@ use pocketmine\block\Block;
 use pocketmine\block\Bell;
 use pocketmine\block\Button;
 use pocketmine\block\Lever;
+use pocketmine\block\Rail;
 use pocketmine\block\RedstoneComparator;
 use pocketmine\block\RedstoneRepeater;
 use pocketmine\block\Stair;
+use pocketmine\block\StraightOnlyRail;
 use pocketmine\block\Wall;
 use pocketmine\block\utils\BellAttachmentType;
+use pocketmine\block\utils\CopperMaterial;
+use pocketmine\block\utils\CopperOxidation;
 use pocketmine\block\utils\DirtType;
 use pocketmine\block\utils\DyeColor;
 use pocketmine\block\utils\LeverFacing;
@@ -20,6 +24,7 @@ use pocketmine\block\utils\SlabType;
 use pocketmine\block\utils\StairShape;
 use pocketmine\block\utils\WallConnectionType;
 use pocketmine\block\VanillaBlocks;
+use pocketmine\data\bedrock\block\BlockLegacyMetadata;
 use pocketmine\math\Axis;
 use pocketmine\math\Facing;
 use function array_key_exists;
@@ -134,7 +139,12 @@ final class JavaBlockTranslator{
 		}
 		return match($name){
 			"piston_head" => [($p["type"] ?? "normal") === "sticky" ? "sticky_piston_head" : "piston_head", $p],
-			"stone" => [$p["variant"] ?? "stone", []],
+			"stone" => [match($p["variant"] ?? "stone"){
+				"smooth_andesite" => "polished_andesite",
+				"smooth_granite" => "polished_granite",
+				"smooth_diorite" => "polished_diorite",
+				default => $p["variant"] ?? "stone",
+			}, []],
 			"dirt" => [$p["variant"] ?? "dirt", $p],
 			"smooth_andesite" => ["polished_andesite", []],
 			"planks" => [($variant ?? "oak") . "_planks", $p],
@@ -246,8 +256,33 @@ final class JavaBlockTranslator{
 		if($name === "iron_chain"){
 			return self::vanilla("chain") ?? self::vanilla("iron_chain");
 		}
-		if(str_starts_with($name, "waxed_")){
-			return self::vanilla(substr($name, 6));
+		$waxed = str_starts_with($name, "waxed_");
+		$base = $waxed ? substr($name, 6) : $name;
+		$oxidation = CopperOxidation::NONE;
+		if(str_starts_with($base, "exposed_")){
+			$oxidation = CopperOxidation::EXPOSED;
+			$base = substr($base, 8);
+		}elseif(str_starts_with($base, "weathered_")){
+			$oxidation = CopperOxidation::WEATHERED;
+			$base = substr($base, 10);
+		}elseif(str_starts_with($base, "oxidized_")){
+			$oxidation = CopperOxidation::OXIDIZED;
+			$base = substr($base, 9);
+		}
+		if($base === "copper_block" || ($base === "copper" && ($waxed || $oxidation !== CopperOxidation::NONE))){
+			$copper = VanillaBlocks::COPPER();
+			$copper->setOxidation($oxidation)->setWaxed($waxed);
+			return $copper;
+		}
+		if($waxed || $oxidation !== CopperOxidation::NONE){
+			$copper = self::vanilla(self::ALIASES[$base] ?? $base);
+			if($copper instanceof CopperMaterial){
+				$copper->setOxidation($oxidation)->setWaxed($waxed);
+				return $copper;
+			}
+			if($waxed){
+				return $copper;
+			}
 		}
 		return self::vanilla(self::ALIASES[$name] ?? $name);
 	}
@@ -319,6 +354,24 @@ final class JavaBlockTranslator{
 			});
 		}
 
+		if(($block instanceof Rail || $block instanceof StraightOnlyRail) && isset($p["shape"])){
+			$shape = match($p["shape"]){
+				"north_south" => BlockLegacyMetadata::RAIL_STRAIGHT_NORTH_SOUTH,
+				"east_west" => BlockLegacyMetadata::RAIL_STRAIGHT_EAST_WEST,
+				"ascending_east" => BlockLegacyMetadata::RAIL_ASCENDING_EAST,
+				"ascending_west" => BlockLegacyMetadata::RAIL_ASCENDING_WEST,
+				"ascending_north" => BlockLegacyMetadata::RAIL_ASCENDING_NORTH,
+				"ascending_south" => BlockLegacyMetadata::RAIL_ASCENDING_SOUTH,
+				"south_east" => BlockLegacyMetadata::RAIL_CURVE_SOUTHEAST,
+				"south_west" => BlockLegacyMetadata::RAIL_CURVE_SOUTHWEST,
+				"north_west" => BlockLegacyMetadata::RAIL_CURVE_NORTHWEST,
+				"north_east" => BlockLegacyMetadata::RAIL_CURVE_NORTHEAST,
+				default => null,
+			};
+			if($shape !== null && ($block instanceof Rail || $shape <= BlockLegacyMetadata::RAIL_ASCENDING_SOUTH)){
+				$block->setShape($shape);
+			}
+		}
 		if($facing !== null && method_exists($block, "setFacing")){
 			try{
 				$block->setFacing($facing);

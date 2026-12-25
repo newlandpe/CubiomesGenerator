@@ -457,7 +457,8 @@ final class ProceduralStructures{
 
 		$planks = $isMesa ? self::state("minecraft:dark_oak_planks", VanillaBlocks::OAK_PLANKS()) : VanillaBlocks::OAK_PLANKS()->getStateId();
 		$fence = $isMesa ? self::state("minecraft:dark_oak_fence", VanillaBlocks::OAK_FENCE()) : VanillaBlocks::OAK_FENCE()->getStateId();
-		$rail = self::state("minecraft:rail", VanillaBlocks::AIR());
+		$railNS = self::state("minecraft:rail", VanillaBlocks::AIR(), ["shape" => "north_south"]);
+		$railEW = self::state("minecraft:rail", VanillaBlocks::AIR(), ["shape" => "east_west"]);
 		$cobweb = self::state("minecraft:cobweb", VanillaBlocks::AIR());
 		$torchNorth = self::state("minecraft:wall_torch", VanillaBlocks::TORCH(), ["facing" => "north"]);
 		$torchSouth = self::state("minecraft:wall_torch", VanillaBlocks::TORCH(), ["facing" => "south"]);
@@ -549,10 +550,10 @@ final class ProceduralStructures{
 								$blocks[self::idx($lx + 1, $beamY, $midZ, $ty, $sz)] = $torchEast;
 							}
 						}
-						if($hasRails && $rail !== $air){
+						if($hasRails && $railEW !== $air){
 							for($lx = 0; $lx < $sx; ++$lx){
 								if($random->nextBoundedInt(3) !== 0){
-									$blocks[self::idx($lx, 1, $midZ, $ty, $sz)] = $rail;
+									$blocks[self::idx($lx, 1, $midZ, $ty, $sz)] = $railEW;
 								}
 							}
 						}
@@ -569,10 +570,10 @@ final class ProceduralStructures{
 								$blocks[self::idx($midX, $beamY, $lz + 1, $ty, $sz)] = $torchSouth;
 							}
 						}
-						if($hasRails && $rail !== $air){
+						if($hasRails && $railNS !== $air){
 							for($lz = 0; $lz < $sz; ++$lz){
 								if($random->nextBoundedInt(3) !== 0){
-									$blocks[self::idx($midX, 1, $lz, $ty, $sz)] = $rail;
+									$blocks[self::idx($midX, 1, $lz, $ty, $sz)] = $railNS;
 								}
 							}
 						}
