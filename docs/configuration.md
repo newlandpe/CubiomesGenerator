@@ -37,8 +37,8 @@ generator-settings=large_biomes
 Use PocketMine-MP's `WorldManager::generateWorld()` with `WorldCreationOptions`:
 
 ```php
-use Newlandpe\CubiomesGenerator\CubiomesEndGenerator;
-use Newlandpe\CubiomesGenerator\CubiomesNetherGenerator;
+use Newlandpe\CubiomesGenerator\generator\CubiomesEndGenerator;
+use Newlandpe\CubiomesGenerator\generator\CubiomesNetherGenerator;
 use pocketmine\world\WorldCreationOptions;
 
 $worldManager = $server->getWorldManager();

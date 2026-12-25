@@ -1,0 +1,89 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Newlandpe\CubiomesGenerator\listener;
+
+use Newlandpe\CubiomesGenerator\generator\Dimension;
+use Newlandpe\CubiomesGenerator\generator\GeneratorRegistry;
+use Newlandpe\CubiomesGenerator\loot\LootPopulator;
+use Newlandpe\CubiomesGenerator\structure\placement\PlacedPiece;
+use Newlandpe\CubiomesGenerator\structure\placement\StructureConnector;
+use Newlandpe\CubiomesGenerator\structure\placement\TileQuery;
+use pocketmine\block\tile\Barrel;
+use pocketmine\block\tile\Chest;
+use pocketmine\block\tile\Container;
+use pocketmine\event\Listener;
+use pocketmine\event\world\ChunkPopulateEvent;
+use pocketmine\event\world\WorldUnloadEvent;
+use pocketmine\world\World;
+use function crc32;
+
+final class ChunkTileListener implements Listener{
+
+	public function __construct(private readonly GeneratorRegistry $generators){}
+
+	/**
+	 * The generator only writes block states. Blocks with data (chests, barrels,
+	 * beds, flower pots, banners, ...) get their tile here, on the main thread.
+	 *
+	 * @priority LOWEST
+	 */
+	public function onChunkPopulate(ChunkPopulateEvent $event) : void{
+		$world = $event->getWorld();
+		$generator = $this->generators->get($world);
+		if($generator === null){
+			return;
+		}
+		$x = $event->getChunkX();
+		$z = $event->getChunkZ();
+		$minY = Dimension::minY($generator->getDimension());
+		$maxY = Dimension::maxY($generator->getDimension());
+		$pieces = $generator->structurePieces($x, $z);
+		foreach(TileQuery::tileBlocks($x, $z, $pieces, $minY, $maxY) as [$bx, $by, $bz, $block]){
+			//a later piece may have replaced it
+			if($world->getBlockAt($bx, $by, $bz)->getTypeId() === $block->getTypeId()){
+				$world->setBlockAt($bx, $by, $bz, clone $block, false);
+				$tile = $world->getTileAt($bx, $by, $bz);
+				if($tile instanceof Container){
+					$this->fillContainer($tile, $world, $bx, $by, $bz, $pieces, $generator->getMcVersion());
+				}
+			}
+		}
+		if($pieces !== []){
+			StructureConnector::connectChunk($world, $x, $z, $pieces, $minY, $maxY);
+		}
+	}
+
+	/** @param list<PlacedPiece> $pieces */
+	private function fillContainer(Container $tile, World $world, int $x, int $y, int $z, array $pieces, int $mcVersion) : void{
+		$presetItems = TileQuery::tileItemsAt($x, $y, $z, $pieces);
+		if($presetItems !== []){
+			$inventory = $tile->getInventory();
+			$size = $inventory->getSize();
+			foreach($presetItems as $slot => $item){
+				if($slot >= 0 && $slot < $size){
+					$inventory->setItem($slot, clone $item);
+				}
+			}
+			return;
+		}
+		if(!$tile instanceof Chest && !$tile instanceof Barrel){
+			return;
+		}
+		$loot = TileQuery::chestLootAt($x, $z, $pieces);
+		if($loot !== null){
+			LootPopulator::populate($tile, $loot["lootTable"], $loot["lootSeed"], $mcVersion);
+			return;
+		}
+		//structures without cubiomes loot (villages) name their table in the template
+		$table = TileQuery::lootTableAt($x, $y, $z, $pieces);
+		if($table !== null){
+			LootPopulator::populateBedrock($tile, $table, crc32($world->getSeed() . ":$x:$y:$z"));
+		}
+	}
+
+	public function onWorldUnload(WorldUnloadEvent $event) : void{
+		$this->generators->forget($event->getWorld());
+	}
+}

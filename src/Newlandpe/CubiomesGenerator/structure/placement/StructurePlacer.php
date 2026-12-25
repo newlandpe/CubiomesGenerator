@@ -1,0 +1,108 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Newlandpe\CubiomesGenerator\structure\placement;
+
+use Cubiomes\WorldGenerator;
+use Newlandpe\CubiomesGenerator\generator\Dimension;
+use pocketmine\block\Block;
+use pocketmine\block\Coral;
+use pocketmine\block\FloorCoralFan;
+use pocketmine\block\RuntimeBlockStateRegistry;
+use pocketmine\block\SeaPickle;
+use pocketmine\block\VanillaBlocks;
+use pocketmine\world\format\Chunk;
+use pocketmine\world\format\PalettedBlockArray;
+use pocketmine\world\format\SubChunk;
+use function max;
+
+/**
+ * Writes the part of each piece which lies inside one chunk. Nothing outside
+ * that chunk is read or written.
+ */
+final class StructurePlacer{
+
+	private const SEA_LEVEL = Dimension::SEA_LEVEL;
+
+	private readonly int $minY;
+	private readonly int $maxY;
+	private readonly TerrainAdapter $terrain;
+
+	public function __construct(
+		private readonly WorldGenerator $native,
+		int $dimension = \Cubiomes\DIM_OVERWORLD
+	){
+		$this->minY = Dimension::minY($dimension);
+		$this->maxY = Dimension::maxY($dimension);
+		$this->terrain = new TerrainAdapter($native, $this->minY, $this->maxY);
+	}
+
+	/** @param list<PlacedPiece> $pieces */
+	public function place(Chunk $chunk, int $chunkX, int $chunkZ, array $pieces) : void{
+		$pieces = array_filter($pieces, static fn(PlacedPiece $p) => $p->intersectsChunk($chunkX, $chunkZ));
+		//terrain work first, so that it never removes blocks of another piece
+		foreach($pieces as $piece){
+			if(($piece->flags & (PlacedPiece::CLEAR | PlacedPiece::FOUNDATION)) !== 0){
+				$this->terrain->adapt($chunk, $chunkX, $chunkZ, $piece);
+			}
+		}
+		$water = VanillaBlocks::WATER()->getStateId();
+		$planks = VanillaBlocks::OAK_PLANKS()->getStateId();
+		$wet = [];
+		foreach($pieces as $piece){
+			$t = $piece->template;
+			foreach($t->blocks as $index => $id){
+				[$x, $y, $z] = $t->position($index);
+				$wx = $piece->x + $x;
+				$wz = $piece->z + $z;
+				if(($wx >> 4) !== $chunkX || ($wz >> 4) !== $chunkZ){
+					continue;
+				}
+				$wy = $piece->y + $y;
+				if(($piece->flags & PlacedPiece::TERRAIN) !== 0){
+					if($id === Block::EMPTY_STATE_ID){
+						continue;
+					}
+					$surface = $this->native->getSurfaceHeight($wx, $wz);
+					if($surface < self::SEA_LEVEL && $y === 0){
+						$id = $planks; //streets cross water as a boardwalk
+					}
+					$wy = max($surface, self::SEA_LEVEL) + $y;
+				}elseif(($piece->flags & PlacedPiece::FLOOD) !== 0 && $id === Block::EMPTY_STATE_ID && $wy <= self::SEA_LEVEL){
+					$id = $water;
+				}
+				if($wy >= $this->minY && $wy <= $this->maxY){
+					$chunk->setBlockStateId($wx & 15, $wy, $wz & 15, $id);
+					if(($piece->flags & PlacedPiece::FLOOD) !== 0 && $wy <= self::SEA_LEVEL && $this->needsWater($id)){
+						$wet[$wy >> 4][] = [$wx & 15, $wy & 15, $wz & 15];
+					}
+				}
+			}
+		}
+		foreach($wet as $subY => $positions){
+			self::waterlog($chunk, $subY, $positions, $water);
+		}
+	}
+
+	/** Coral and sea pickles die or leave a bubble of air without water in their own block. */
+	private function needsWater(int $stateId) : bool{
+		$block = RuntimeBlockStateRegistry::getInstance()->fromStateId($stateId);
+		return $block instanceof Coral || $block instanceof FloorCoralFan || $block instanceof SeaPickle;
+	}
+
+	/**
+	 * Puts water into the second block layer, which Chunk has no setter for.
+	 *
+	 * @param list<array{int, int, int}> $positions
+	 */
+	private static function waterlog(Chunk $chunk, int $subY, array $positions, int $water) : void{
+		$old = $chunk->getSubChunk($subY);
+		$layers = $old->getBlockLayers();
+		$layers[1] ??= new PalettedBlockArray($old->getEmptyBlockId());
+		foreach($positions as [$x, $y, $z]){
+			$layers[1]->set($x, $y, $z, $water);
+		}
+		$chunk->setSubChunk($subY, new SubChunk($old->getEmptyBlockId(), $layers, $old->getBiomeArray()));
+	}
+}

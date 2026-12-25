@@ -19,7 +19,7 @@ Returns `false` if `$world` does not use one of the `cubiomes*` generators.
 ### Query biomes and biome centers
 
 ```php
-use Newlandpe\CubiomesGenerator\CubiomesWorldGenerator;
+use Newlandpe\CubiomesGenerator\generator\CubiomesWorldGenerator;
 
 $generator = new CubiomesWorldGenerator($world->getSeed(), "1.21");
 
@@ -61,7 +61,7 @@ $mostlyOcean = $generator->monteCarloBiomes(
 ### Resolve inner and linked outer End gateways
 
 ```php
-use Newlandpe\CubiomesGenerator\CubiomesEndGenerator;
+use Newlandpe\CubiomesGenerator\generator\CubiomesEndGenerator;
 
 $end = new CubiomesEndGenerator($world->getSeed(), "1.21");
 $gateways = $end->getFixedEndGateways(); // 20 inner gateways in spawn order

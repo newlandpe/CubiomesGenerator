@@ -16,19 +16,21 @@ spl_autoload_register(static function(string $class) use ($namespacePrefix) : vo
 	}
 });
 
-use Newlandpe\CubiomesGenerator\CubiomesEndGenerator;
-use Newlandpe\CubiomesGenerator\CubiomesNetherGenerator;
-use Newlandpe\CubiomesGenerator\CubiomesWorldGenerator;
-use Newlandpe\CubiomesGenerator\structure\BlockRotator;
-use Newlandpe\CubiomesGenerator\structure\JavaBlockTranslator;
-use Newlandpe\CubiomesGenerator\structure\LootPopulator;
-use Newlandpe\CubiomesGenerator\structure\PlacedPiece;
-use Newlandpe\CubiomesGenerator\structure\StructureLibrary;
-use Newlandpe\CubiomesGenerator\structure\StructurePlacer;
+use Newlandpe\CubiomesGenerator\generator\CubiomesEndGenerator;
+use Newlandpe\CubiomesGenerator\generator\CubiomesNetherGenerator;
+use Newlandpe\CubiomesGenerator\generator\CubiomesWorldGenerator;
+use Newlandpe\CubiomesGenerator\structure\template\BlockRotator;
+use Newlandpe\CubiomesGenerator\block\JavaBlockTranslator;
+use Newlandpe\CubiomesGenerator\loot\LootPopulator;
+use Newlandpe\CubiomesGenerator\structure\placement\PlacedPiece;
+use Newlandpe\CubiomesGenerator\structure\template\StructureLibrary;
+use Newlandpe\CubiomesGenerator\structure\placement\StructurePlacer;
 use Newlandpe\CubiomesGenerator\structure\StructurePlanner;
-use Newlandpe\CubiomesGenerator\structure\StructureTemplate;
-use Newlandpe\CubiomesGenerator\structure\TemplateException;
-use Newlandpe\CubiomesGenerator\structure\TemplateLoader;
+use Newlandpe\CubiomesGenerator\structure\template\StructureTemplate;
+use Newlandpe\CubiomesGenerator\structure\template\TemplateException;
+use Newlandpe\CubiomesGenerator\structure\template\TemplateLoader;
+use Newlandpe\CubiomesGenerator\generator\GeneratorPreset;
+use Newlandpe\CubiomesGenerator\structure\placement\TileQuery;
 use pocketmine\block\Block;
 use pocketmine\block\Rail;
 use pocketmine\block\RuntimeBlockStateRegistry;
@@ -267,11 +269,11 @@ $mergedIdx = $mergedTpl->index(5, 10, 22);
 check(isset($mergedTpl->tileItems[$mergedIdx][2]) && $mergedTpl->tileItems[$mergedIdx][2] instanceof SplashPotion,
 	"merged template preserves brewing stand tileItems");
 $placedBrew = [new PlacedPiece($brewTpl, 100, 64, 200)];
-$foundItems = StructurePlacer::tileItemsAt(100, 64, 202, $placedBrew);
+$foundItems = TileQuery::tileItemsAt(100, 64, 202, $placedBrew);
 check(isset($foundItems[2]) && $foundItems[2] instanceof SplashPotion,
-	"StructurePlacer::tileItemsAt returns preset SplashPotion at world coords");
-check(StructurePlacer::tileItemsAt(100, 64, 200, $placedBrew) === [],
-	"StructurePlacer::tileItemsAt returns empty array for non-preset block");
+	"TileQuery::tileItemsAt returns preset SplashPotion at world coords");
+check(TileQuery::tileItemsAt(100, 64, 200, $placedBrew) === [],
+	"TileQuery::tileItemsAt returns empty array for non-preset block");
 
 echo "-- Nether & End generators\n";
 $chunkHash = static function(pocketmine\world\SimpleChunkManager $world, int $cx, int $cz) : string{
@@ -407,13 +409,13 @@ $endIslandPieces = $endProc->plan(["type" => "end_island", "x" => 512, "z" => 0]
 check(is_array($endIslandPieces), "procedural end_island plans without errors");
 
 echo "-- Flags, End gateways, village houses and seed finders\n";
-check(CubiomesWorldGenerator::parseVersion("1.21:large_biomes") === \Cubiomes\MC_1_21
-	&& CubiomesWorldGenerator::parseFlags("1.21:large_biomes") === \Cubiomes\LARGE_BIOMES, "parse version:flag preset");
-check(CubiomesWorldGenerator::parseVersion("large_biomes") === \Cubiomes\MC_1_21
-	&& CubiomesWorldGenerator::parseFlags("large_biomes") === \Cubiomes\LARGE_BIOMES, "parse standalone flag preset");
-check(CubiomesWorldGenerator::parseFlags("1.16:large_biomes,force_ocean_variants") === (\Cubiomes\LARGE_BIOMES | \Cubiomes\FORCE_OCEAN_VARIANTS), "parse combined flags");
+check(GeneratorPreset::parseVersion("1.21:large_biomes") === \Cubiomes\MC_1_21
+	&& GeneratorPreset::parseFlags("1.21:large_biomes") === \Cubiomes\LARGE_BIOMES, "parse version:flag preset");
+check(GeneratorPreset::parseVersion("large_biomes") === \Cubiomes\MC_1_21
+	&& GeneratorPreset::parseFlags("large_biomes") === \Cubiomes\LARGE_BIOMES, "parse standalone flag preset");
+check(GeneratorPreset::parseFlags("1.16:large_biomes,force_ocean_variants") === (\Cubiomes\LARGE_BIOMES | \Cubiomes\FORCE_OCEAN_VARIANTS), "parse combined flags");
 try{
-	CubiomesWorldGenerator::parseVersion("1.21:invalid_flag");
+	GeneratorPreset::parseVersion("1.21:invalid_flag");
 	check(false, "invalid flag rejected");
 }catch(\pocketmine\world\generator\InvalidGeneratorOptionsException){
 	check(true, "invalid flag rejected");
@@ -548,7 +550,7 @@ check($chests > 0, "mansion rooms have chests");
 $holes = 0;
 for($layout = 0; $layout < 200; ++$layout){
 	$floor = [];
-	foreach(Newlandpe\CubiomesGenerator\structure\MansionLayout::generate(new pocketmine\utils\Random($layout), $layout & 3) as [$name, $px, $py, $pz, $turns, $mirror]){
+	foreach(Newlandpe\CubiomesGenerator\structure\builder\mansion\MansionLayout::generate(new pocketmine\utils\Random($layout), $layout & 3) as [$name, $px, $py, $pz, $turns, $mirror]){
 		$t = $library->template("mansion/$name");
 		[$fx, $fz] = [$t->sizeX - 1, $t->sizeZ - 1];
 		if($mirror !== null){
@@ -576,7 +578,7 @@ check($holes === 0, "no one-block gaps in mansion floors ($holes)");
 $features = [];
 for($cx = -3000; $cx <= 3000 && count($features) < 3; $cx += 3){
 	for($cz = -3000; $cz <= 3000 && count($features) < 3; $cz += 3){
-		foreach(Newlandpe\CubiomesGenerator\structure\Features::near($native, 12345, $cx, $cz) as $s){
+		foreach(Newlandpe\CubiomesGenerator\structure\source\Features::near($native, 12345, $cx, $cz) as $s){
 			if(!isset($features[$s["type"]]) && $planner->plan($s) !== []){
 				$features[$s["type"]] = $s;
 			}
