@@ -9,6 +9,7 @@ use pocketmine\block\RuntimeBlockStateRegistry;
 use pocketmine\block\utils\CoralType;
 use pocketmine\block\VanillaBlocks;
 use pocketmine\utils\Random;
+use pocketmine\world\format\Chunk;
 use function array_key_first;
 use function count;
 use function hash;
@@ -25,7 +26,19 @@ use function substr;
 final class StructurePlanner{
 
 	private const SEA_LEVEL = 62;
+	private const PORTAL_MIN_Y = (Chunk::MIN_SUBCHUNK_INDEX << 4) + 15;
 	private const CACHE_SIZE = 64;
+
+	/** @var list<array{placement: string, weight: float}> */
+	private const PORTAL_STANDARD_SETUPS = [
+		["placement" => "underground", "weight" => 0.5],
+		["placement" => "on_land_surface", "weight" => 0.5],
+	];
+	/** @var list<array{placement: string, weight: float}> */
+	private const PORTAL_MOUNTAIN_SETUPS = [
+		["placement" => "in_mountain", "weight" => 0.5],
+		["placement" => "on_land_surface", "weight" => 0.5],
+	];
 
 	/** @var array<string, list<PlacedPiece>> */
 	private array $cache = [];
@@ -258,10 +271,93 @@ final class StructurePlanner{
 	}
 
 	private function ruinedPortal(Random $random, int $x, int $z) : array{
-		$giant = $random->nextBoundedInt(20) === 0;
+		$biome = $this->biome($x + 8, $z + 8);
+		$setupGroups = [];
+		if($biome === 2){
+			$setupGroups[] = [["placement" => "partly_buried", "weight" => 1.0]];
+		}
+		if(in_array($biome, [21, 23, 168], true)){
+			$setupGroups[] = [["placement" => "on_land_surface", "weight" => 1.0]];
+		}
+		if(in_array($biome, [6, 184], true)){
+			$setupGroups[] = [["placement" => "on_ocean_floor", "weight" => 1.0]];
+		}
+		if(in_array($biome, [0, 10, 24, 44, 45, 46, 47, 48, 49, 50], true)){
+			$setupGroups[] = [["placement" => "on_ocean_floor", "weight" => 1.0]];
+		}
+		if(in_array($biome, [
+			3, 25, 34, 36, 37, 38, 39, 131, 163, 164, 165, 166, 167, 177, 179, 180, 181, 182, 185,
+		], true)){
+			$setupGroups[] = self::PORTAL_MOUNTAIN_SETUPS;
+		}
+		if(in_array($biome, [
+			1, 4, 5, 7, 11, 12, 14, 16, 26, 27, 29, 30, 32, 35, 129, 132, 133, 140, 155, 158, 159, 160, 174, 175, 178,
+		], true)){
+			$setupGroups[] = self::PORTAL_STANDARD_SETUPS;
+		}
+		if($setupGroups === []){
+			$setupGroups[] = self::PORTAL_STANDARD_SETUPS;
+		}
+		//Each matching vanilla portal configuration has structure-set weight 1.
+		$setups = $setupGroups[$random->nextBoundedInt(count($setupGroups))];
+		$placement = $setups[0]["placement"];
+		if(count($setups) > 1){
+			$totalWeight = array_sum(array_column($setups, "weight"));
+			$roll = $random->nextFloat() * $totalWeight;
+			foreach($setups as $setup){
+				$roll -= $setup["weight"];
+				if($roll < 0.0){
+					$placement = $setup["placement"];
+					break;
+				}
+			}
+		}
+
+		$giant = $random->nextFloat() < 0.05;
 		$name = "ruined_portal/" . ($giant ? "giant_portal_" . (1 + $random->nextBoundedInt(3))
 			: "portal_" . (1 + $random->nextBoundedInt(10)));
-		return $this->single($random, $this->library->template($name), $x, $z, 2, PlacedPiece::CLEAR);
+		$template = $this->library->template($name);
+		if($template === null){
+			return [];
+		}
+		$rotation = $random->nextBoundedInt(4);
+		$mirror = $random->nextFloat() >= 0.5;
+		if($mirror){
+			$template = $template->mirrored(false);
+		}
+		$template = $template->rotated($rotation);
+
+		$px = $x + 8 - ($template->sizeX >> 1);
+		$pz = $z + 8 - ($template->sizeZ >> 1);
+		$minX = $px;
+		$maxX = $px + $template->sizeX - 1;
+		$minZ = $pz;
+		$maxZ = $pz + $template->sizeZ - 1;
+		$height = $this->surface(intdiv($minX + $maxX, 2), intdiv($minZ + $maxZ, 2));
+		$topCandidate = match($placement){
+			"in_mountain" => self::choosePortalHeight(70, $height - $template->sizeY, $random),
+			"underground" => self::choosePortalHeight(self::PORTAL_MIN_Y, $height - $template->sizeY, $random),
+			"partly_buried" => $height - $template->sizeY + 2 + $random->nextBoundedInt(7),
+			default => $height,
+		};
+
+		//Descend until three footprint corners have a solid surface at this height.
+		for($floorY = $topCandidate; $floorY > self::PORTAL_MIN_Y; --$floorY){
+			$supported = 0;
+			foreach([[$minX, $minZ], [$maxX, $minZ], [$minX, $maxZ], [$maxX, $maxZ]] as [$cornerX, $cornerZ]){
+				if($this->surface($cornerX, $cornerZ) >= $floorY && ++$supported === 3){
+					break;
+				}
+			}
+			if($supported >= 3){
+				break;
+			}
+		}
+		return [new PlacedPiece($template, $px, $floorY, $pz, PlacedPiece::CLEAR, VanillaBlocks::DIRT()->getStateId())];
+	}
+
+	private static function choosePortalHeight(int $min, int $max, Random $random) : int{
+		return $min < $max ? $min + $random->nextBoundedInt($max - $min + 1) : $max;
 	}
 
 	private function mansion(Random $random, int $x, int $z) : array{
