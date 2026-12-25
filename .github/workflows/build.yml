@@ -19,6 +19,15 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v7
 
+      - name: Checkout ext-cubiomes PHP stub
+        uses: actions/checkout@v7
+        with:
+          repository: newlandpe/ext-cubiomes
+          ref: dbe0249
+          path: .build/ext-cubiomes
+          sparse-checkout: stubs/cubiomes.stub.php
+          sparse-checkout-cone-mode: false
+
       - name: Build CubiomesGenerator.phar
         uses: newlandpe/pmmp-phar-action@2e416a12c35c21cf28f2d018adcae33babd9bf87
         with:

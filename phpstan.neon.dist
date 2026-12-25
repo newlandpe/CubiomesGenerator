@@ -1,0 +1,3 @@
+parameters:
+	stubFiles:
+		- .build/ext-cubiomes/stubs/cubiomes.stub.php
