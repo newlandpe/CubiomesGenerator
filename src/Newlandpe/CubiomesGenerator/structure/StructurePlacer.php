@@ -14,6 +14,7 @@ use pocketmine\block\Liquid;
 use pocketmine\block\RuntimeBlockStateRegistry;
 use pocketmine\block\SeaPickle;
 use pocketmine\block\VanillaBlocks;
+use pocketmine\item\Item;
 use pocketmine\world\format\Chunk;
 use pocketmine\world\format\PalettedBlockArray;
 use pocketmine\world\format\SubChunk;
@@ -140,6 +141,32 @@ final class StructurePlacer{
 				}
 			}
 		}
+	}
+
+	/**
+	 * Preset inventory items stored in template NBT for the tile at world coordinates.
+	 *
+	 * @param list<PlacedPiece> $pieces
+	 * @return array<int, Item>
+	 */
+	public static function tileItemsAt(int $wx, int $wy, int $wz, array $pieces) : array{
+		$result = [];
+		foreach($pieces as $piece){
+			if(($piece->flags & PlacedPiece::TERRAIN) !== 0 || $piece->template->tileItems === []){
+				continue;
+			}
+			$t = $piece->template;
+			if($wx < $piece->x || $wx >= $piece->x + $t->sizeX
+				|| $wy < $piece->y || $wy >= $piece->y + $t->sizeY
+				|| $wz < $piece->z || $wz >= $piece->z + $t->sizeZ){
+				continue;
+			}
+			$index = $t->index($wx - $piece->x, $wy - $piece->y, $wz - $piece->z);
+			if(isset($t->tileItems[$index])){
+				$result = $t->tileItems[$index];
+			}
+		}
+		return $result;
 	}
 
 	/**

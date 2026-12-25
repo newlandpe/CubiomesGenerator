@@ -5,21 +5,29 @@ declare(strict_types=1);
 namespace Newlandpe\CubiomesGenerator\structure;
 
 use pocketmine\block\Block;
+use pocketmine\block\BrewingStand;
 use pocketmine\block\RuntimeBlockStateRegistry;
 use pocketmine\block\VanillaBlocks;
+use pocketmine\item\Item;
+use pocketmine\item\StringToItemParser;
 use pocketmine\math\Facing;
 use pocketmine\nbt\BigEndianNbtSerializer;
 use pocketmine\nbt\LittleEndianNbtSerializer;
 use pocketmine\nbt\tag\ByteArrayTag;
+use pocketmine\nbt\tag\ByteTag;
 use pocketmine\nbt\tag\CompoundTag;
 use pocketmine\nbt\tag\IntArrayTag;
+use pocketmine\nbt\tag\IntTag;
 use pocketmine\nbt\tag\ListTag;
 use pocketmine\nbt\tag\StringTag;
 use pocketmine\world\format\io\GlobalBlockStateHandlers;
 use function count;
+use function max;
+use function min;
 use function str_ends_with;
 use function str_replace;
 use function str_starts_with;
+use function substr;
 use function zlib_decode;
 
 /**
@@ -76,6 +84,69 @@ final class TemplateLoader{
 
 	private static function hasTile(Block $block) : bool{
 		return $block->getIdInfo()->getTileClass() !== null;
+	}
+
+	/** @return array<int, Item> */
+	private static function parseTileItems(CompoundTag $nbt, Block $block, bool $javaSlots) : array{
+		$list = $nbt->getListTag("Items");
+		if($list === null){
+			return [];
+		}
+		$parser = StringToItemParser::getInstance();
+		$items = [];
+		foreach($list as $entry){
+			if(!$entry instanceof CompoundTag){
+				continue;
+			}
+			$slotTag = $entry->getTag("Slot");
+			if($slotTag instanceof ByteTag || $slotTag instanceof IntTag){
+				$slot = $slotTag->getValue();
+			}else{
+				continue;
+			}
+			$countTag = $entry->getTag("Count") ?? $entry->getTag("count");
+			if($countTag instanceof ByteTag || $countTag instanceof IntTag){
+				$count = $countTag->getValue();
+			}else{
+				$count = 1;
+			}
+			$rawId = $javaSlots ? $entry->getString("id", "") : $entry->getString("Name", "");
+			if($rawId === ""){
+				continue;
+			}
+			if(str_starts_with($rawId, "minecraft:")){
+				$rawId = substr($rawId, 10);
+			}
+			$potion = $entry->getCompoundTag("tag")?->getString("Potion", "") ?? "";
+			if($potion === ""){
+				$potion = $entry->getCompoundTag("components")?->getCompoundTag("minecraft:potion_contents")?->getString("potion", "") ?? "";
+			}
+			if(str_starts_with($potion, "minecraft:")){
+				$potion = substr($potion, 10);
+			}
+			if($potion !== "" && ($rawId === "potion" || $rawId === "splash_potion" || $rawId === "lingering_potion")){
+				$item = $parser->parse("{$potion}_{$rawId}") ?? $parser->parse($rawId);
+			}else{
+				$item = $parser->parse($rawId);
+			}
+			if($item === null){
+				continue;
+			}
+			$item->setCount(max(1, min($count, $item->getMaxStackSize())));
+			if($javaSlots && $block instanceof BrewingStand){
+				$slot = match($slot){
+					0 => 1, // SLOT_BOTTLE_LEFT
+					1 => 2, // SLOT_BOTTLE_MIDDLE
+					2 => 3, // SLOT_BOTTLE_RIGHT
+					3 => 0, // SLOT_INGREDIENT
+					default => $slot,
+				};
+			}
+			if($slot >= 0){
+				$items[$slot] = $item;
+			}
+		}
+		return $items;
 	}
 
 	/** @throws \Exception */
@@ -150,7 +221,7 @@ final class TemplateLoader{
 
 		$extra = $palette->getCompoundTag("block_position_data");
 		$registry = RuntimeBlockStateRegistry::getInstance();
-		$blocks = $tiles = $jigsaws = [];
+		$blocks = $tiles = $jigsaws = $tileItems = [];
 		foreach($layers[0] as $index => $paletteIndex){
 			//ZYX order, which is exactly StructureTemplate::index()
 			if(isset($jigsawEntries[$paletteIndex])){
@@ -182,9 +253,16 @@ final class TemplateLoader{
 			$block = $registry->fromStateId($id);
 			if(self::hasTile($block)){
 				$tiles[$index] = $block;
+				$entity = $extra?->getCompoundTag((string) $index)?->getCompoundTag("block_entity_data");
+				if($entity !== null){
+					$parsed = self::parseTileItems($entity, $block, false);
+					if($parsed !== []){
+						$tileItems[$index] = $parsed;
+					}
+				}
 			}
 		}
-		return new StructureTemplate($sx, $sy, $sz, $blocks, $tiles, $jigsaws);
+		return new StructureTemplate($sx, $sy, $sz, $blocks, $tiles, $jigsaws, [], $tileItems);
 	}
 
 	/** @throws \Exception */
@@ -220,7 +298,7 @@ final class TemplateLoader{
 				$legacy && $name === "minecraft:stone_stairs" ? "minecraft:cobblestone_stairs" : $name, $properties)];
 		}
 
-		$blocks = $tiles = $jigsaws = $markers = [];
+		$blocks = $tiles = $jigsaws = $markers = $tileItems = [];
 		foreach(self::list($root, "blocks") as $entry){
 			if(!$entry instanceof CompoundTag){
 				throw new TemplateException("Invalid block list");
@@ -273,8 +351,15 @@ final class TemplateLoader{
 			$blocks[$index] = $block->getStateId();
 			if(self::hasTile($block)){
 				$tiles[$index] = clone $block;
+				$nbt = $entry->getCompoundTag("nbt");
+				if($nbt !== null){
+					$parsed = self::parseTileItems($nbt, $block, true);
+					if($parsed !== []){
+						$tileItems[$index] = $parsed;
+					}
+				}
 			}
 		}
-		return new StructureTemplate($sx, $sy, $sz, $blocks, $tiles, $jigsaws, $markers);
+		return new StructureTemplate($sx, $sy, $sz, $blocks, $tiles, $jigsaws, $markers, $tileItems);
 	}
 }

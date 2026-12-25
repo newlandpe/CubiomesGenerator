@@ -22,18 +22,22 @@ use Newlandpe\CubiomesGenerator\CubiomesWorldGenerator;
 use Newlandpe\CubiomesGenerator\structure\BlockRotator;
 use Newlandpe\CubiomesGenerator\structure\JavaBlockTranslator;
 use Newlandpe\CubiomesGenerator\structure\LootPopulator;
+use Newlandpe\CubiomesGenerator\structure\PlacedPiece;
 use Newlandpe\CubiomesGenerator\structure\StructureLibrary;
+use Newlandpe\CubiomesGenerator\structure\StructurePlacer;
 use Newlandpe\CubiomesGenerator\structure\StructurePlanner;
 use Newlandpe\CubiomesGenerator\structure\StructureTemplate;
 use Newlandpe\CubiomesGenerator\structure\TemplateException;
 use Newlandpe\CubiomesGenerator\structure\TemplateLoader;
 use pocketmine\block\Block;
 use pocketmine\block\VanillaBlocks;
+use pocketmine\item\SplashPotion;
 use pocketmine\math\Facing;
 use pocketmine\nbt\BigEndianNbtSerializer;
 use pocketmine\nbt\LittleEndianNbtSerializer;
 use pocketmine\nbt\NBT;
 use pocketmine\nbt\tag\ByteArrayTag;
+use pocketmine\nbt\tag\ByteTag;
 use pocketmine\nbt\tag\CompoundTag;
 use pocketmine\nbt\tag\IntArrayTag;
 use pocketmine\nbt\tag\IntTag;
@@ -153,6 +157,53 @@ foreach([
 	check($items !== [] && $items[0] instanceof pocketmine\item\Item, "$table produces " . count($items) . " item(s)");
 }
 check(LootPopulator::generateItems("chests/does_not_exist", 12345, \Cubiomes\MC_1_21) === [], "unknown loot table returns empty list");
+
+echo "-- Preset container items\n";
+$brewRoot = CompoundTag::create()
+	->setTag("size", new ListTag([new IntTag(3), new IntTag(2), new IntTag(4)], NBT::TAG_Int))
+	->setTag("palette", new ListTag([
+		CompoundTag::create()->setString("Name", "minecraft:brewing_stand"),
+		CompoundTag::create()->setString("Name", "minecraft:stone"),
+	], NBT::TAG_Compound))
+	->setTag("blocks", new ListTag([
+		CompoundTag::create()
+			->setTag("pos", new ListTag([new IntTag(0), new IntTag(0), new IntTag(2)], NBT::TAG_Int))
+			->setInt("state", 0)
+			->setTag("nbt", CompoundTag::create()
+				->setString("id", "minecraft:brewing_stand")
+				->setTag("Items", new ListTag([
+					CompoundTag::create()
+						->setTag("Slot", new ByteTag(1))
+						->setString("id", "minecraft:splash_potion")
+						->setTag("Count", new ByteTag(1))
+						->setTag("tag", CompoundTag::create()->setString("Potion", "minecraft:weakness")),
+				], NBT::TAG_Compound))),
+		CompoundTag::create()
+			->setTag("pos", new ListTag([new IntTag(0), new IntTag(0), new IntTag(0)], NBT::TAG_Int))
+			->setInt("state", 1),
+	], NBT::TAG_Compound));
+$brewTpl = TemplateLoader::parseJava((new BigEndianNbtSerializer())->write(new TreeRoot($brewRoot)));
+$brewIdx = $brewTpl->index(0, 0, 2);
+check(isset($brewTpl->tileItems[$brewIdx][2]) && $brewTpl->tileItems[$brewIdx][2] instanceof SplashPotion,
+	"Java brewing stand weakness splash potion maps to PocketMine slot 2");
+$rotTpl = $brewTpl->rotated(1);
+$rotIdx = $rotTpl->index(1, 0, 0);
+check(isset($rotTpl->tileItems[$rotIdx][2]) && $rotTpl->tileItems[$rotIdx][2] instanceof SplashPotion,
+	"rotated template preserves brewing stand tileItems");
+$mirTpl = $brewTpl->mirrored(true);
+$mirIdx = $mirTpl->index(2, 0, 2);
+check(isset($mirTpl->tileItems[$mirIdx][2]) && $mirTpl->tileItems[$mirIdx][2] instanceof SplashPotion,
+	"mirrored template preserves brewing stand tileItems");
+$mergedTpl = StructureTemplate::merge([[$brewTpl, 0, 0, 0], [$brewTpl, 5, 10, 20]]);
+$mergedIdx = $mergedTpl->index(5, 10, 22);
+check(isset($mergedTpl->tileItems[$mergedIdx][2]) && $mergedTpl->tileItems[$mergedIdx][2] instanceof SplashPotion,
+	"merged template preserves brewing stand tileItems");
+$placedBrew = [new PlacedPiece($brewTpl, 100, 64, 200)];
+$foundItems = StructurePlacer::tileItemsAt(100, 64, 202, $placedBrew);
+check(isset($foundItems[2]) && $foundItems[2] instanceof SplashPotion,
+	"StructurePlacer::tileItemsAt returns preset SplashPotion at world coords");
+check(StructurePlacer::tileItemsAt(100, 64, 200, $placedBrew) === [],
+	"StructurePlacer::tileItemsAt returns empty array for non-preset block");
 
 echo "-- Nether & End generators\n";
 $chunkHash = static function(pocketmine\world\SimpleChunkManager $world, int $cx, int $cz) : string{

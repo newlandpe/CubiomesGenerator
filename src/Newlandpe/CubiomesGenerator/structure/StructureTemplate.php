@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Newlandpe\CubiomesGenerator\structure;
 
 use pocketmine\block\Block;
+use pocketmine\item\Item;
 
 /**
  * An immutable structure piece. Positions are relative to its minimum corner;
@@ -18,10 +19,11 @@ final class StructureTemplate{
 	private array $mirrors = [];
 
 	/**
-	 * @param array<int, int>   $blocks     index() => block state ID
-	 * @param array<int, Block> $tileBlocks index() => block which needs a tile entity
-	 * @param list<Jigsaw>      $jigsaws
-	 * @param list<int>         $markers    index() of places marked for decoration
+	 * @param array<int, int>              $blocks     index() => block state ID
+	 * @param array<int, Block>            $tileBlocks index() => block which needs a tile entity
+	 * @param list<Jigsaw>                 $jigsaws
+	 * @param list<int>                    $markers    index() of places marked for decoration
+	 * @param array<int, array<int, Item>> $tileItems  index() => (inventory slot => preset Item)
 	 */
 	public function __construct(
 		public readonly int $sizeX,
@@ -30,7 +32,8 @@ final class StructureTemplate{
 		public readonly array $blocks,
 		public readonly array $tileBlocks = [],
 		public readonly array $jigsaws = [],
-		public readonly array $markers = []
+		public readonly array $markers = [],
+		public readonly array $tileItems = []
 	){}
 
 	public function index(int $x, int $y, int $z) : int{
@@ -77,7 +80,11 @@ final class StructureTemplate{
 			[$rx, $rz] = $map($j->x, $j->z);
 			$jigsaws[] = new Jigsaw($rx, $j->y, $rz, BlockRotator::facing($j->front, $turns), $j->name, $j->target, $j->pool);
 		}
-		return new self($sizeX, $this->sizeY, $sizeZ, $blocks, $tiles, $jigsaws, array_map($newIndex, $this->markers));
+		$tileItems = [];
+		foreach($this->tileItems as $index => $items){
+			$tileItems[$newIndex($index)] = $items;
+		}
+		return new self($sizeX, $this->sizeY, $sizeZ, $blocks, $tiles, $jigsaws, array_map($newIndex, $this->markers), $tileItems);
 	}
 
 	/** This template reflected: west to east if $flipX, else north to south. */
@@ -99,7 +106,11 @@ final class StructureTemplate{
 		foreach($this->tileBlocks as $index => $block){
 			$tiles[$newIndex($index)] = BlockRotator::mirror($block, $flipX);
 		}
-		return new self($this->sizeX, $this->sizeY, $this->sizeZ, $blocks, $tiles);
+		$tileItems = [];
+		foreach($this->tileItems as $index => $items){
+			$tileItems[$newIndex($index)] = $items;
+		}
+		return new self($this->sizeX, $this->sizeY, $this->sizeZ, $blocks, $tiles, [], [], $tileItems);
 	}
 
 	/**
@@ -114,18 +125,21 @@ final class StructureTemplate{
 			$max = [max($max[0], $x + $t->sizeX), max($max[1], $y + $t->sizeY), max($max[2], $z + $t->sizeZ)];
 		}
 		[$sx, $sy, $sz] = [$max[0] - $min[0], $max[1] - $min[1], $max[2] - $min[2]];
-		$blocks = $tiles = [];
+		$blocks = $tiles = $tileItems = [];
 		foreach($parts as [$t, $x, $y, $z]){
 			foreach($t->blocks as $index => $id){
 				[$bx, $by, $bz] = $t->position($index);
 				$key = (($bx + $x - $min[0]) * $sy + $by + $y - $min[1]) * $sz + $bz + $z - $min[2];
 				$blocks[$key] = $id;
-				unset($tiles[$key]);
+				unset($tiles[$key], $tileItems[$key]);
 				if(isset($t->tileBlocks[$index])){
 					$tiles[$key] = $t->tileBlocks[$index];
 				}
+				if(isset($t->tileItems[$index])){
+					$tileItems[$key] = $t->tileItems[$index];
+				}
 			}
 		}
-		return new self($sx, $sy, $sz, $blocks, $tiles);
+		return new self($sx, $sy, $sz, $blocks, $tiles, [], [], $tileItems);
 	}
 }
