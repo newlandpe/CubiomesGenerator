@@ -68,14 +68,14 @@ final class StructureLibrary{
 	}
 
 	/**
-	 * A Bedrock loot table from <root>/loot_tables/.
+	 * A Bedrock loot table from loot_tables/ next to the structures folder.
 	 *
 	 * @return array<mixed>|null
 	 */
 	public function lootTable(string $name) : ?array{
 		if(!isset($this->lootTables[$name])){
 			$this->lootTables[$name] = false;
-			$path = "$this->root/loot_tables/$name.json";
+			$path = dirname($this->root) . "/loot_tables/$name.json";
 			if(preg_match('~^[a-z0-9_]+(/[a-z0-9_]+)*$~D', $name) === 1 && is_file($path)){
 				$data = json_decode((string) file_get_contents($path), true);
 				if(is_array($data)){

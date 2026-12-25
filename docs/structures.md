@@ -53,7 +53,7 @@ From a local BDS archive:
 ```bash
 php /path/to/ext-cubiomes/bin/fetch-structures.php \
   --source=/path/to/bedrock-server.zip \
-  --out=/path/to/PocketMine-MP/plugin_data/CubiomesGenerator/structures
+  --out=/path/to/PocketMine-MP/plugin_data/CubiomesGenerator
 ```
 
 Or download the latest Linux BDS archive (requires accepting the Minecraft EULA and Privacy Policy):
@@ -61,7 +61,7 @@ Or download the latest Linux BDS archive (requires accepting the Minecraft EULA 
 ```bash
 php /path/to/ext-cubiomes/bin/fetch-structures.php \
   --accept-eula \
-  --out=/path/to/PocketMine-MP/plugin_data/CubiomesGenerator/structures
+  --out=/path/to/PocketMine-MP/plugin_data/CubiomesGenerator
 ```
 
 Restart the server after extracting templates.
