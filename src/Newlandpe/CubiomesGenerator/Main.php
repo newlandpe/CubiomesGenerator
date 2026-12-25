@@ -61,16 +61,16 @@ final class Main extends PluginBase implements Listener{
 			@mkdir($directory, 0777, true);
 		}
 		if(count(scandir($directory) ?: []) <= 2){
-			$this->getLogger()->notice("No structure templates in $directory: structures are disabled. " .
+			$this->getLogger()->notice("No structure templates in $directory: template structures are disabled (procedural structures remain enabled). " .
 				"See README for instructions to provide templates.");
-			return;
+		}else{
+			StructureLibrary::setDirectory($directory);
+			//each worker thread has its own statics; the task precedes any generation task
+			$pool = $this->getServer()->getAsyncPool();
+			$pool->addWorkerStartHook(static function(int $worker) use ($pool, $directory) : void{
+				$pool->submitTaskToWorker(new SetDirectoryTask($directory), $worker);
+			});
 		}
-		StructureLibrary::setDirectory($directory);
-		//each worker thread has its own statics; the task precedes any generation task
-		$pool = $this->getServer()->getAsyncPool();
-		$pool->addWorkerStartHook(static function(int $worker) use ($pool, $directory) : void{
-			$pool->submitTaskToWorker(new SetDirectoryTask($directory), $worker);
-		});
 		$this->getServer()->getPluginManager()->registerEvents($this, $this);
 	}
 

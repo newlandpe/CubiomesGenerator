@@ -75,16 +75,14 @@ abstract class AbstractCubiomesGenerator extends Generator{
 	}
 
 	/**
-	 * Pieces of every structure near the chunk; empty without fetched templates.
+	 * Pieces of every structure near the chunk. Template-based structures require
+	 * fetched templates; procedural structures generate even without them.
 	 *
 	 * @return list<PlacedPiece>
 	 */
 	public function structurePieces(int $chunkX, int $chunkZ) : array{
 		$library = StructureLibrary::get();
-		if($library === null){
-			return [];
-		}
-		if($library !== $this->library){
+		if($this->planner === null || $library !== $this->library){
 			$this->library = $library;
 			$this->planner = new StructurePlanner($library, $this->native, $this->seed);
 		}
