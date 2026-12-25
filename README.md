@@ -8,9 +8,10 @@ The server must have `ext-cubiomes` and `ext-chunkutils2` enabled.
 ## Features
 
 - **Vanilla Terrain, Biomes, and Ores:** Uses `ext-cubiomes` (`xpple/cubiomes`) for Overworld (`cubiomes`), Nether (`cubiomes_nether`), and End (`cubiomes_end`) generation with presets for Minecraft `1.13` through `1.21.11`, `26.1` through `26.4`, and `newest`.
-- **Cubiomes Spawn Point:** Computes the world spawn position with `WorldGenerator::getSpawn()`.
-- **Structures, Variants, and Fossils:** Places villages (including abandoned variants), pillager outposts, trail ruins, ancient cities, igloos (exact basement/shaft length), shipwrecks, ocean ruin clusters, ruined portals (exact variant/orientation), mansions, cubiomes overworld fossils, and coral reefs from downloaded structure templates.
-- **Chest Loot Generation:** Populates structure chests (outposts, igloo basements, shipwrecks, ocean ruins, ruined portals) deterministically using `WorldGenerator::generateLoot()`.
+- **Cubiomes Spawn Point & Slime Chunks:** Computes the world spawn position with `WorldGenerator::getSpawn()` and exposes `isSlimeChunk()` on `Main` and all generators.
+- **Template Structures & Variants:** Places villages (exact `start`, `rotation`, and `abandoned` variants), pillager outposts, trail ruins, ancient cities, trial chambers, igloos (exact basement/shaft length), shipwrecks (exact piece/rotation), ocean ruin clusters, ruined portals (Overworld & Nether), mansions, bastions, nether fossils, end cities, cubiomes overworld fossils, and coral reefs from downloaded structure templates.
+- **Procedural Structures:** Generates buried treasure, desert wells, geodes, desert pyramids, jungle temples, swamp huts, ocean monuments, mineshafts, strongholds (with portal eye bitmasks), abandoned camps, nether fortresses, end gateways, and outer end islands using `ext-cubiomes` coordinates and piece layouts.
+- **Chest & Barrel Loot Generation:** Populates structure containers deterministically using `WorldGenerator::generateLoot()` across Overworld, Nether, and End structures.
 - **Async-Safe Generation:** Uses an independent native generator instance per worker for chunk generation.
 
 ## Structure templates
