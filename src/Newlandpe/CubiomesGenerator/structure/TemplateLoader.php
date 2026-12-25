@@ -24,6 +24,7 @@ use pocketmine\world\format\io\GlobalBlockStateHandlers;
 use function count;
 use function max;
 use function min;
+use function preg_match;
 use function str_ends_with;
 use function str_replace;
 use function str_starts_with;
@@ -84,6 +85,18 @@ final class TemplateLoader{
 
 	private static function hasTile(Block $block) : bool{
 		return $block->getIdInfo()->getTileClass() !== null;
+	}
+
+	/** The "LootTable" tag of a container, without namespace, e.g. "chests/village/village_mason". */
+	private static function parseLootTable(CompoundTag $nbt) : ?string{
+		$table = str_replace("minecraft:", "", $nbt->getString("LootTable", ""));
+		if(str_starts_with($table, "loot_tables/")){
+			$table = substr($table, 12);
+		}
+		if(str_ends_with($table, ".json")){
+			$table = substr($table, 0, -5);
+		}
+		return preg_match('~^[a-z0-9_]+(/[a-z0-9_]+)*$~D', $table) === 1 ? $table : null;
 	}
 
 	/** @return array<int, Item> */
@@ -221,7 +234,7 @@ final class TemplateLoader{
 
 		$extra = $palette->getCompoundTag("block_position_data");
 		$registry = RuntimeBlockStateRegistry::getInstance();
-		$blocks = $tiles = $jigsaws = $tileItems = [];
+		$blocks = $tiles = $jigsaws = $tileItems = $lootTables = [];
 		foreach($layers[0] as $index => $paletteIndex){
 			//ZYX order, which is exactly StructureTemplate::index()
 			if(isset($jigsawEntries[$paletteIndex])){
@@ -255,6 +268,10 @@ final class TemplateLoader{
 				$tiles[$index] = $block;
 				$entity = $extra?->getCompoundTag((string) $index)?->getCompoundTag("block_entity_data");
 				if($entity !== null){
+					$table = self::parseLootTable($entity);
+					if($table !== null){
+						$lootTables[$index] = $table;
+					}
 					$parsed = self::parseTileItems($entity, $block, false);
 					if($parsed !== []){
 						$tileItems[$index] = $parsed;
@@ -262,7 +279,7 @@ final class TemplateLoader{
 				}
 			}
 		}
-		return new StructureTemplate($sx, $sy, $sz, $blocks, $tiles, $jigsaws, [], $tileItems);
+		return new StructureTemplate($sx, $sy, $sz, $blocks, $tiles, $jigsaws, [], $tileItems, $lootTables);
 	}
 
 	/** @throws \Exception */
@@ -298,7 +315,7 @@ final class TemplateLoader{
 				$legacy && $name === "minecraft:stone_stairs" ? "minecraft:cobblestone_stairs" : $name, $properties)];
 		}
 
-		$blocks = $tiles = $jigsaws = $markers = $tileItems = [];
+		$blocks = $tiles = $jigsaws = $markers = $tileItems = $lootTables = [];
 		foreach(self::list($root, "blocks") as $entry){
 			if(!$entry instanceof CompoundTag){
 				throw new TemplateException("Invalid block list");
@@ -353,6 +370,10 @@ final class TemplateLoader{
 				$tiles[$index] = clone $block;
 				$nbt = $entry->getCompoundTag("nbt");
 				if($nbt !== null){
+					$table = self::parseLootTable($nbt);
+					if($table !== null){
+						$lootTables[$index] = $table;
+					}
 					$parsed = self::parseTileItems($nbt, $block, true);
 					if($parsed !== []){
 						$tileItems[$index] = $parsed;
@@ -360,6 +381,6 @@ final class TemplateLoader{
 				}
 			}
 		}
-		return new StructureTemplate($sx, $sy, $sz, $blocks, $tiles, $jigsaws, $markers, $tileItems);
+		return new StructureTemplate($sx, $sy, $sz, $blocks, $tiles, $jigsaws, $markers, $tileItems, $lootTables);
 	}
 }

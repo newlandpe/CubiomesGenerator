@@ -19,6 +19,7 @@ use pocketmine\plugin\PluginBase;
 use pocketmine\world\generator\GeneratorManager;
 use pocketmine\world\generator\InvalidGeneratorOptionsException;
 use pocketmine\world\World;
+use function crc32;
 
 final class Main extends PluginBase implements Listener{
 
@@ -134,6 +135,12 @@ final class Main extends PluginBase implements Listener{
 						$loot = StructurePlacer::chestLootAt($bx, $bz, $pieces);
 						if($loot !== null){
 							LootPopulator::populate($tile, $loot["lootTable"], $loot["lootSeed"], $generator->getMcVersion());
+						}else{
+							//structures without cubiomes loot (villages) name their table in the template
+							$table = StructurePlacer::lootTableAt($bx, $by, $bz, $pieces);
+							if($table !== null){
+								LootPopulator::populateBedrock($tile, $table, crc32($world->getSeed() . ":$bx:$by:$bz"));
+							}
 						}
 					}
 				}

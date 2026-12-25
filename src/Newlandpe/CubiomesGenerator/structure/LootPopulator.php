@@ -59,7 +59,23 @@ final class LootPopulator{
 	}
 
 	public static function populate(Container $tile, string $lootTable, int $lootSeed, int $mcVersion) : void{
-		$items = self::generateItems($lootTable, $lootSeed, $mcVersion);
+		self::fill($tile, self::generateItems($lootTable, $lootSeed, $mcVersion), $lootSeed);
+	}
+
+	/** Fills a container from a Bedrock loot table of the fetched files, if it exists. */
+	public static function populateBedrock(Container $tile, string $lootTable, int $lootSeed) : void{
+		$table = StructureLibrary::get()?->lootTable($lootTable);
+		if($table !== null){
+			self::fill($tile, BedrockLootTable::generate($table, new Random($lootSeed & 0x7fffffff)), $lootSeed);
+		}
+	}
+
+	/**
+	 * Scatters items over the slots of a container.
+	 *
+	 * @param list<Item> $items
+	 */
+	private static function fill(Container $tile, array $items, int $lootSeed) : void{
 		if($items === []){
 			return;
 		}

@@ -170,6 +170,26 @@ final class StructurePlacer{
 	}
 
 	/**
+	 * The loot table which the template NBT names for the tile at world coordinates.
+	 *
+	 * @param list<PlacedPiece> $pieces
+	 */
+	public static function lootTableAt(int $wx, int $wy, int $wz, array $pieces) : ?string{
+		$result = null;
+		foreach($pieces as $piece){
+			$t = $piece->template;
+			if(($piece->flags & PlacedPiece::TERRAIN) !== 0
+				|| $wx < $piece->x || $wx >= $piece->x + $t->sizeX
+				|| $wy < $piece->y || $wy >= $piece->y + $t->sizeY
+				|| $wz < $piece->z || $wz >= $piece->z + $t->sizeZ){
+				continue;
+			}
+			$result = $t->lootTables[$t->index($wx - $piece->x, $wy - $piece->y, $wz - $piece->z)] ?? $result;
+		}
+		return $result;
+	}
+
+	/**
 	 * Finds chest loot metadata matching a placed chest at world coordinates.
 	 *
 	 * @param list<PlacedPiece> $pieces

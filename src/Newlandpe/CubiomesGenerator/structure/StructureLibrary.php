@@ -7,7 +7,10 @@ namespace Newlandpe\CubiomesGenerator\structure;
 use function array_values;
 use function dirname;
 use function is_dir;
+use function file_get_contents;
+use function is_array;
 use function is_file;
+use function json_decode;
 use function preg_match;
 use function scandir;
 use function str_replace;
@@ -24,6 +27,9 @@ final class StructureLibrary{
 	private array $templates = [];
 	/** @var array<string, list<string>> */
 	private array $pools = [];
+
+	/** @var array<string, array<mixed>|false> */
+	private array $lootTables = [];
 
 	public function __construct(private readonly string $root){}
 
@@ -59,6 +65,27 @@ final class StructureLibrary{
 			}
 		}
 		return $this->templates[$name] ?: null;
+	}
+
+	/**
+	 * A Bedrock loot table from <root>/loot_tables/.
+	 *
+	 * @return array<mixed>|null
+	 */
+	public function lootTable(string $name) : ?array{
+		if(!isset($this->lootTables[$name])){
+			$this->lootTables[$name] = false;
+			$path = "$this->root/loot_tables/$name.json";
+			if(preg_match('~^[a-z0-9_]+(/[a-z0-9_]+)*$~D', $name) === 1 && is_file($path)){
+				$data = json_decode((string) file_get_contents($path), true);
+				if(is_array($data)){
+					$this->lootTables[$name] = $data;
+				}else{
+					\GlobalLogger::get()->warning("[CubiomesGenerator] Invalid loot table: $path");
+				}
+			}
+		}
+		return $this->lootTables[$name] ?: null;
 	}
 
 	/**
