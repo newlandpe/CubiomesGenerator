@@ -2,11 +2,11 @@
 
 declare(strict_types=1);
 
-namespace CubiomesGen;
+namespace Newlandpe\CubiomesGenerator;
 
-use CubiomesGen\structure\SetDirectoryTask;
-use CubiomesGen\structure\StructureLibrary;
-use CubiomesGen\structure\StructurePlacer;
+use Newlandpe\CubiomesGenerator\structure\SetDirectoryTask;
+use Newlandpe\CubiomesGenerator\structure\StructureLibrary;
+use Newlandpe\CubiomesGenerator\structure\StructurePlacer;
 use pocketmine\event\Listener;
 use pocketmine\event\world\ChunkPopulateEvent;
 use pocketmine\event\world\WorldUnloadEvent;

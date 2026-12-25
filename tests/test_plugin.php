@@ -9,19 +9,20 @@ declare(strict_types=1);
 
 require getenv("PM_SRC") . "/vendor/autoload.php";
 require __DIR__ . "/common.php";
-spl_autoload_register(static function(string $class) : void{
-	if(str_starts_with($class, "CubiomesGen\\")){
-		require __DIR__ . "/../src/" . str_replace("\\", "/", substr($class, 12)) . ".php";
+$namespacePrefix = "Newlandpe\\CubiomesGenerator\\";
+spl_autoload_register(static function(string $class) use ($namespacePrefix) : void{
+	if(str_starts_with($class, $namespacePrefix)){
+		require __DIR__ . "/../src/" . str_replace("\\", "/", substr($class, strlen($namespacePrefix))) . ".php";
 	}
 });
 
-use CubiomesGen\CubiomesWorldGenerator;
-use CubiomesGen\structure\BlockRotator;
-use CubiomesGen\structure\JavaBlockTranslator;
-use CubiomesGen\structure\StructureLibrary;
-use CubiomesGen\structure\StructureTemplate;
-use CubiomesGen\structure\TemplateException;
-use CubiomesGen\structure\TemplateLoader;
+use Newlandpe\CubiomesGenerator\CubiomesWorldGenerator;
+use Newlandpe\CubiomesGenerator\structure\BlockRotator;
+use Newlandpe\CubiomesGenerator\structure\JavaBlockTranslator;
+use Newlandpe\CubiomesGenerator\structure\StructureLibrary;
+use Newlandpe\CubiomesGenerator\structure\StructureTemplate;
+use Newlandpe\CubiomesGenerator\structure\TemplateException;
+use Newlandpe\CubiomesGenerator\structure\TemplateLoader;
 use pocketmine\block\VanillaBlocks;
 use pocketmine\math\Facing;
 use pocketmine\nbt\BigEndianNbtSerializer;
@@ -176,7 +177,7 @@ StructureLibrary::setDirectory($directory);
 $generator = new CubiomesWorldGenerator(12345, "");
 $library = StructureLibrary::get();
 $native = new Cubiomes\WorldGenerator(12345, blockMap());
-$planner = new CubiomesGen\structure\StructurePlanner($library, $native, 12345);
+$planner = new Newlandpe\CubiomesGenerator\structure\StructurePlanner($library, $native, 12345);
 $found = [];
 for($cx = -200; $cx <= 200; $cx += 5){
 	for($cz = -200; $cz <= 200; $cz += 5){
@@ -234,7 +235,7 @@ check($chests > 0, "mansion rooms have chests");
 $holes = 0;
 for($layout = 0; $layout < 200; ++$layout){
 	$floor = [];
-	foreach(CubiomesGen\structure\MansionLayout::generate(new pocketmine\utils\Random($layout), $layout & 3) as [$name, $px, $py, $pz, $turns, $mirror]){
+	foreach(Newlandpe\CubiomesGenerator\structure\MansionLayout::generate(new pocketmine\utils\Random($layout), $layout & 3) as [$name, $px, $py, $pz, $turns, $mirror]){
 		$t = $library->template("mansion/$name");
 		[$fx, $fz] = [$t->sizeX - 1, $t->sizeZ - 1];
 		if($mirror !== null){
@@ -262,7 +263,7 @@ check($holes === 0, "no one-block gaps in mansion floors ($holes)");
 $features = [];
 for($cx = -3000; $cx <= 3000 && count($features) < 3; $cx += 3){
 	for($cz = -3000; $cz <= 3000 && count($features) < 3; $cz += 3){
-		foreach(CubiomesGen\structure\Features::near($native, 12345, $cx, $cz) as $s){
+		foreach(Newlandpe\CubiomesGenerator\structure\Features::near($native, 12345, $cx, $cz) as $s){
 			if(!isset($features[$s["type"]]) && $planner->plan($s) !== []){
 				$features[$s["type"]] = $s;
 			}
@@ -274,7 +275,7 @@ foreach(["fossil", "deep_fossil", "coral"] as $type){
 }
 
 $village = array_values($found["village"])[0];
-$again = new CubiomesGen\structure\StructurePlanner($library, $native, 12345);
+$again = new Newlandpe\CubiomesGenerator\structure\StructurePlanner($library, $native, 12345);
 $key = fn(array $pieces) => array_map(fn($p) => [$p->x, $p->y, $p->z, $p->template->sizeX, $p->template->sizeY, $p->flags], $pieces);
 check($key($planner->plan($village)) === $key($again->plan($village)), "plans are deterministic");
 

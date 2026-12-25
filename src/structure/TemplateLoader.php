@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace CubiomesGen\structure;
+namespace Newlandpe\CubiomesGenerator\structure;
 
 use pocketmine\block\Block;
 use pocketmine\block\RuntimeBlockStateRegistry;

@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace CubiomesGen\structure;
+namespace Newlandpe\CubiomesGenerator\structure;
 
 /** A connection point of a structure piece. */
 final class Jigsaw{

@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace CubiomesGen\structure;
+namespace Newlandpe\CubiomesGenerator\structure;
 
 final class TemplateException extends \RuntimeException{
 }

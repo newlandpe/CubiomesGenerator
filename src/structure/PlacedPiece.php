@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace CubiomesGen\structure;
+namespace Newlandpe\CubiomesGenerator\structure;
 
 /** A rotated template at its position in the world. */
 final class PlacedPiece{

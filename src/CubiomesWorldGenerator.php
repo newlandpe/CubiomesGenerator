@@ -2,14 +2,14 @@
 
 declare(strict_types=1);
 
-namespace CubiomesGen;
+namespace Newlandpe\CubiomesGenerator;
 
 use Cubiomes\WorldGenerator;
-use CubiomesGen\structure\Features;
-use CubiomesGen\structure\PlacedPiece;
-use CubiomesGen\structure\StructureLibrary;
-use CubiomesGen\structure\StructurePlacer;
-use CubiomesGen\structure\StructurePlanner;
+use Newlandpe\CubiomesGenerator\structure\Features;
+use Newlandpe\CubiomesGenerator\structure\PlacedPiece;
+use Newlandpe\CubiomesGenerator\structure\StructureLibrary;
+use Newlandpe\CubiomesGenerator\structure\StructurePlacer;
+use Newlandpe\CubiomesGenerator\structure\StructurePlanner;
 use pocketmine\block\Block;
 use pocketmine\block\utils\DyeColor;
 use pocketmine\block\VanillaBlocks;

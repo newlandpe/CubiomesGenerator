@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace CubiomesGen\structure;
+namespace Newlandpe\CubiomesGenerator\structure;
 
 use pocketmine\utils\Random;
 use function array_fill;
