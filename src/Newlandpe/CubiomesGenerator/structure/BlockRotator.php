@@ -9,6 +9,7 @@ use pocketmine\block\Door;
 use pocketmine\block\Lever;
 use pocketmine\block\RuntimeBlockStateRegistry;
 use pocketmine\block\utils\LeverFacing;
+use pocketmine\block\utils\WallConnectionType;
 use pocketmine\block\Stair;
 use pocketmine\block\utils\MultiAnyFacingTrait;
 use pocketmine\block\utils\StairShape;
@@ -53,9 +54,13 @@ final class BlockRotator{
 				default => self::leverWall(self::facing($facing->getFacing(), $turns)),
 			});
 		}elseif($block instanceof Wall){
+			/** @var array<2|3|4|5, WallConnectionType> $connections */
 			$connections = [];
 			foreach($block->getConnections() as $facing => $connection){
-				$connections[self::facing($facing, $turns)] = $connection;
+				$rotatedFacing = self::facing($facing, $turns);
+				if($rotatedFacing === Facing::NORTH || $rotatedFacing === Facing::EAST || $rotatedFacing === Facing::SOUTH || $rotatedFacing === Facing::WEST){
+					$connections[$rotatedFacing] = $connection;
+				}
 			}
 			$block->setConnections($connections);
 		}elseif(method_exists($block, "isConnectedAt") && method_exists($block, "setConnectedAt")){
@@ -105,9 +110,13 @@ final class BlockRotator{
 				$block->setFacing(self::leverWall($face($facing->getFacing())));
 			}
 		}elseif($block instanceof Wall){
+			/** @var array<2|3|4|5, WallConnectionType> $connections */
 			$connections = [];
 			foreach($block->getConnections() as $facing => $connection){
-				$connections[$face($facing)] = $connection;
+				$mirroredFacing = $face($facing);
+				if($mirroredFacing === Facing::NORTH || $mirroredFacing === Facing::EAST || $mirroredFacing === Facing::SOUTH || $mirroredFacing === Facing::WEST){
+					$connections[$mirroredFacing] = $connection;
+				}
 			}
 			$block->setConnections($connections);
 		}elseif(method_exists($block, "isConnectedAt") && method_exists($block, "setConnectedAt")){
