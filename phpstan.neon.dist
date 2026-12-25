@@ -1,3 +1,5 @@
 parameters:
+	scanFiles:
+		- .build/ext-cubiomes/stubs/cubiomes.stub.php
 	stubFiles:
 		- .build/ext-cubiomes/stubs/cubiomes.stub.php
