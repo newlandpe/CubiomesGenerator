@@ -9,9 +9,9 @@ The server must have `ext-cubiomes` and `ext-chunkutils2` enabled.
 
 - **Vanilla Terrain, Biomes, and Ores:** Uses `ext-cubiomes` (`xpple/cubiomes`) for Overworld (`cubiomes`), Nether (`cubiomes_nether`), and End (`cubiomes_end`) generation with presets for Minecraft `1.13` through `1.21.11`, `26.1` through `26.4`, and `newest`.
 - **Cubiomes Spawn Point & Slime Chunks:** Computes the world spawn position with `WorldGenerator::getSpawn()` and exposes `isSlimeChunk()` on `Main` and all generators.
-- **Template Structures & Variants:** Places villages (exact `start`, `rotation`, and `abandoned` variants), pillager outposts, trail ruins, ancient cities, trial chambers, igloos (exact basement/shaft length), shipwrecks (exact piece/rotation), ocean ruin clusters, ruined portals (Overworld & Nether), mansions, bastions, nether fossils, end cities, cubiomes overworld fossils, and coral reefs from downloaded structure templates.
-- **Procedural Structures:** Generates buried treasure, desert wells, geodes, desert pyramids, jungle temples, swamp huts, ocean monuments, mineshafts, strongholds (with portal eye bitmasks), abandoned camps, nether fortresses, end gateways, and outer end islands using `ext-cubiomes` coordinates and piece layouts.
-- **Chest & Barrel Loot Generation:** Populates structure containers deterministically using `WorldGenerator::generateLoot()` across Overworld, Nether, and End structures.
+- **Template Structures & Variants:** Places villages (exact `start`, `rotation`, and `abandoned` variants), pillager outposts, trail ruins, ancient cities (exact `city_center_1..3`, `rotation`, and `y`), trial chambers (exact `end_1/end_2`, `rotation`, and `y`), igloos (exact basement/shaft length), shipwrecks (exact piece/rotation), ocean ruin clusters, ruined portals (Overworld & Nether), mansions, bastions, nether fossils, end cities, cubiomes overworld fossils, and coral reefs from downloaded structure templates.
+- **Procedural Structures:** Generates buried treasure, desert wells, geodes, desert pyramids (with TNT trap & towers), jungle temples (with tripwire trap, 3-lever wall, 2 arrow dispensers, and 2 chests), swamp huts, ocean monuments, mineshafts, strongholds (with archways, library mezzanine, prison cells, lava troughs, and 12-bit portal eye bitmasks), abandoned camps, nether fortresses (with foundation pillars, spawner platforms, and nether wart planters), end gateways, and outer end islands using `ext-cubiomes` coordinates and piece layouts — even when `structures/` is empty.
+- **Chest, Barrel & Dispenser Loot Generation:** Populates structure containers deterministically using `WorldGenerator::generateLoot()` across Overworld, Nether, End, jungle temple dispensers, and trial chambers rewards.
 - **Async-Safe Generation:** Uses an independent native generator instance per worker for chunk generation.
 
 ## Structure templates
@@ -38,7 +38,7 @@ php /path/to/ext-cubiomes/bin/fetch-structures.php \
   --out=/path/to/PocketMine-MP/plugin_data/CubiomesGenerator/structures
 ```
 
-The script is a separate download from the extension repository; it is not part of the plugin PHAR. Without templates, the plugin starts normally and disables structure generation.
+The script is a separate download from the extension repository; it is not part of the plugin PHAR. Without templates, the plugin starts normally, disables template-based structures, and keeps all procedural structures enabled.
 
 ## Plugin tests
 
