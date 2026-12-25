@@ -466,7 +466,8 @@ foreach($iterator as $file){
 		$list = $root->getListTag("palette") ?? $root->getListTag("palettes")->first();
 		foreach($list as $entry){
 			$name = $entry->getString("Name");
-			if($name !== "minecraft:jigsaw" && !JavaBlockTranslator::isUnsupported($name)
+			//these are deliberately left untouched in the world
+			if(!in_array($name, ["minecraft:jigsaw", "minecraft:structure_void", "minecraft:moving_piston"], true)
 				&& JavaBlockTranslator::translate($name, []) === null){
 				$unknown[$name] = true;
 			}
