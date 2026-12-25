@@ -38,14 +38,14 @@ final class Main extends PluginBase implements Listener{
 	}
 
 	protected function onEnable() : void{
-		//filled by bin/fetch-structures.php, see README
+		//see README for ways to provide templates
 		$directory = $this->getDataFolder() . "structures";
 		if(!is_dir($directory)){
 			@mkdir($directory, 0777, true);
 		}
 		if(count(scandir($directory) ?: []) <= 2){
 			$this->getLogger()->notice("No structure templates in $directory: structures are disabled. " .
-				"Run: php bin/fetch-structures.php --accept-eula --out=\"$directory\"");
+				"See README for instructions to provide templates.");
 			return;
 		}
 		StructureLibrary::setDirectory($directory);

@@ -12,6 +12,32 @@ The server must have `ext-cubiomes` and `ext-chunkutils2` enabled.
 - **Structure Generation:** Places villages, pillager outposts, trail ruins, ancient cities, igloos, shipwrecks, ocean ruins, ruined portals, mansions, fossils, and coral reefs from downloaded structure templates.
 - **Async-Safe Generation:** Uses an independent native generator instance per worker for chunk generation.
 
+## Structure templates
+
+Structure templates are not included with the plugin. To enable structure generation, place the `.nbt` and `.mcstructure` files in the plugin data directory:
+
+```text
+plugin_data/CubiomesGenerator/structures/
+```
+
+You can copy the templates there from a Bedrock Dedicated Server installation, preserving their paths below `behavior_packs/vanilla/structures/`. Or use `bin/fetch-structures.php` from the [ext-cubiomes repository](https://github.com/newlandpe/cubiomes) to extract them. For example, with a local BDS archive:
+
+```bash
+php /path/to/ext-cubiomes/bin/fetch-structures.php \
+  --source=/path/to/bedrock-server.zip \
+  --out=/path/to/PocketMine-MP/plugin_data/CubiomesGenerator/structures
+```
+
+The script can also download the current Linux BDS archive. This requires accepting the Minecraft EULA and Privacy Policy:
+
+```bash
+php /path/to/ext-cubiomes/bin/fetch-structures.php \
+  --accept-eula \
+  --out=/path/to/PocketMine-MP/plugin_data/CubiomesGenerator/structures
+```
+
+The script is a separate download from the extension repository; it is not part of the plugin PHAR. Without templates, the plugin starts normally and disables structure generation.
+
 ## Plugin tests
 
 The CLI test needs PocketMine-MP source (`PM_SRC`) and the native extension loaded:
