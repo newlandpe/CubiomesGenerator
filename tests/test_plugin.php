@@ -237,6 +237,33 @@ check(is_array($endPieces), "procedural end_gateway plans without errors");
 $endIslandPieces = $endProc->plan(["type" => "end_island", "x" => 512, "z" => 0]);
 check(is_array($endIslandPieces), "procedural end_island plans without errors");
 
+echo "-- Flags, End gateways, village houses and seed finders\n";
+check(CubiomesWorldGenerator::parseVersion("1.21:large_biomes") === \Cubiomes\MC_1_21
+	&& CubiomesWorldGenerator::parseFlags("1.21:large_biomes") === \Cubiomes\LARGE_BIOMES, "parse version:flag preset");
+check(CubiomesWorldGenerator::parseVersion("large_biomes") === \Cubiomes\MC_1_21
+	&& CubiomesWorldGenerator::parseFlags("large_biomes") === \Cubiomes\LARGE_BIOMES, "parse standalone flag preset");
+check(CubiomesWorldGenerator::parseFlags("1.16:large_biomes,force_ocean_variants") === (\Cubiomes\LARGE_BIOMES | \Cubiomes\FORCE_OCEAN_VARIANTS), "parse combined flags");
+try{
+	CubiomesWorldGenerator::parseVersion("1.21:invalid_flag");
+	check(false, "invalid flag rejected");
+}catch(\pocketmine\world\generator\InvalidGeneratorOptionsException){
+	check(true, "invalid flag rejected");
+}
+$endGen = new CubiomesEndGenerator(12345, "");
+$gws = $endGen->getFixedEndGateways();
+check(count($gws) === 20, "getFixedEndGateways returns 20 gateways");
+$linked = $endGen->getLinkedEndGateway($gws[0]["x"], $gws[0]["z"]);
+check(is_int($linked["x"]) && is_int($linked["z"]), "getLinkedEndGateway returns target");
+check($endNative->isViableEndCityTerrain(0, 0) === true || $endNative->isViableEndCityTerrain(0, 0) === false, "isViableEndCityTerrain returns bool");
+$fixedGwPiece = $endProc->plan(["type" => "end_gateway", "x" => $gws[0]["x"], "z" => $gws[0]["z"], "fixed" => true]);
+check(count($fixedGwPiece) === 1 && $fixedGwPiece[0]->y === 75, "fixed inner end gateway placed at y=75");
+$houses = $slimeGen->getVillageHouseList(0, 0);
+check(count($houses) === 9, "getVillageHouseList returns 9 counts");
+$originBiome = $owNative->getJavaBiomeAt(0, 64, 0);
+check($slimeGen->checkForBiomes(-32, -32, 64, 64, [$originBiome], [], [], 4, 16), "checkForBiomes finds origin biome");
+check($slimeGen->getBiomeCenters(-64, -64, 128, 128, $originBiome, 1, 1, 8) !== [], "getBiomeCenters returns centers");
+check(is_float(\Cubiomes\WorldGenerator::isQuadBase("swamp_hut", 12345)), "isQuadBase returns float");
+
 $directory = $argv[1] ?? __DIR__ . "/../structures";
 if(!is_dir($directory)){
 	echo "\n(no templates in $directory: skipping the tests which need them)\n";
