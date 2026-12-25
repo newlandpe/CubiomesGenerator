@@ -80,7 +80,7 @@ final class MansionLayout{
 		return $x >= 0 && $y >= 0 && $x < self::SIZE && $y < self::SIZE ? $grid[$y * self::SIZE + $x] : self::BLOCKED;
 	}
 
-	/** @param list<int> $grid */
+	/** @param array<int, int> $grid */
 	private static function fill(array &$grid, int $x0, int $y0, int $x1, int $y1, int $value) : void{
 		for($y = $y0; $y <= $y1; ++$y){
 			for($x = $x0; $x <= $x1; ++$x){
@@ -119,7 +119,7 @@ final class MansionLayout{
 
 	private function plan() : void{
 		[$x, $y] = [self::ENTRANCE_X, self::ENTRANCE_Y];
-		$base = array_values(array_fill(0, self::SIZE * self::SIZE, 0));
+		$base = array_fill(0, self::SIZE * self::SIZE, 0);
 		self::fill($base, $x, $y, $x + 1, $y + 1, self::START);
 		self::fill($base, $x - 1, $y, $x - 1, $y + 1, self::ROOM);
 		self::fill($base, $x + 2, $y - 2, $x + 3, $y + 3, self::BLOCKED);
