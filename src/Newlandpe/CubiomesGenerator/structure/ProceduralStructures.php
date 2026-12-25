@@ -584,13 +584,9 @@ final class ProceduralStructures{
 						if($cobweb !== $air){
 							$webOffsets = [[0, 2, 0], [-1, 1, 0], [1, 1, 0], [0, 1, -1], [0, 1, 1]];
 							foreach($webOffsets as [$dx, $wy, $dz]){
-								$wx = $midX + $dx;
-								$wz = $midZ + $dz;
-								if($wx >= 0 && $wx < $sx && $wz >= 0 && $wz < $sz && $wy <= $beamY){
-									$wi = self::idx($wx, $wy, $wz, $ty, $sz);
-									if($blocks[$wi] === $air){
-										$blocks[$wi] = $cobweb;
-									}
+								$wi = self::idx($midX + $dx, $wy, $midZ + $dz, $ty, $sz);
+								if($blocks[$wi] === $air){
+									$blocks[$wi] = $cobweb;
 								}
 							}
 						}
