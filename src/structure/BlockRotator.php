@@ -53,6 +53,7 @@ final class BlockRotator{
 				default => self::leverWall(self::facing($facing->getFacing(), $turns)),
 			});
 		}elseif($block instanceof Wall){
+			/** @var array<2|3|4|5, \\pocketmine\\block\\utils\\WallConnectionType> $connections */
 			$connections = [];
 			foreach($block->getConnections() as $face => $type){
 				$connections[self::facing($face, $turns)] = $type;
@@ -104,6 +105,7 @@ final class BlockRotator{
 				$block->setFacing(self::leverWall($face($facing->getFacing())));
 			}
 		}elseif($block instanceof Wall){
+			/** @var array<2|3|4|5, \\pocketmine\\block\\utils\\WallConnectionType> $connections */
 			$connections = [];
 			foreach($block->getConnections() as $side => $type){
 				$connections[$face($side)] = $type;
