@@ -7,9 +7,10 @@ The server must have `ext-cubiomes` and `ext-chunkutils2` enabled.
 
 ## Features
 
-- **Cubiomes Terrain and Biomes:** Generates terrain and biome maps with `ext-cubiomes`, with presets for Minecraft 1.18 through 1.21 and the newest supported version.
-- **Seed-Based Spawn Search:** Finds a dry-land spawn position near the world origin.
-- **Structure Generation:** Places villages, pillager outposts, trail ruins, ancient cities, igloos, shipwrecks, ocean ruins, ruined portals, mansions, fossils, and coral reefs from downloaded structure templates.
+- **Vanilla Terrain, Biomes, and Ores:** Uses `ext-cubiomes` (`xpple/cubiomes`) for Overworld (`cubiomes`), Nether (`cubiomes_nether`), and End (`cubiomes_end`) generation with presets for Minecraft `1.13` through `1.21.11`, `26.1` through `26.4`, and `newest`.
+- **Cubiomes Spawn Point:** Computes the world spawn position with `WorldGenerator::getSpawn()`.
+- **Structures, Variants, and Fossils:** Places villages (including abandoned variants), pillager outposts, trail ruins, ancient cities, igloos (exact basement/shaft length), shipwrecks, ocean ruin clusters, ruined portals (exact variant/orientation), mansions, cubiomes overworld fossils, and coral reefs from downloaded structure templates.
+- **Chest Loot Generation:** Populates structure chests (outposts, igloo basements, shipwrecks, ocean ruins, ruined portals) deterministically using `WorldGenerator::generateLoot()`.
 - **Async-Safe Generation:** Uses an independent native generator instance per worker for chunk generation.
 
 ## Structure templates

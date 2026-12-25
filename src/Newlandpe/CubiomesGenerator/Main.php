@@ -25,18 +25,32 @@ final class Main extends PluginBase implements Listener{
 
 
 	protected function onLoad() : void{
-		GeneratorManager::getInstance()->addGenerator(
+		$validator = static function(string $preset) : ?InvalidGeneratorOptionsException{
+			try{
+				CubiomesWorldGenerator::parseVersion($preset);
+				return null;
+			}catch(InvalidGeneratorOptionsException $e){
+				return $e;
+			}
+		};
+		$manager = GeneratorManager::getInstance();
+		$manager->addGenerator(
 			CubiomesWorldGenerator::class,
 			"cubiomes",
-			static function(string $preset) : ?InvalidGeneratorOptionsException{
-				try{
-					CubiomesWorldGenerator::parseVersion($preset);
-					return null;
-				}catch(InvalidGeneratorOptionsException $e){
-					return $e;
-				}
-			},
-			spawnPositionProvider: static fn(int $seed) : Vector3 => CubiomesWorldGenerator::findSpawn($seed)
+			$validator,
+			spawnPositionProvider: static fn(int $seed) : Vector3 => CubiomesWorldGenerator::findSpawn($seed, \Cubiomes\DIM_OVERWORLD)
+		);
+		$manager->addGenerator(
+			CubiomesNetherGenerator::class,
+			"cubiomes_nether",
+			$validator,
+			spawnPositionProvider: static fn(int $seed) : Vector3 => CubiomesWorldGenerator::findSpawn($seed, \Cubiomes\DIM_NETHER)
+		);
+		$manager->addGenerator(
+			CubiomesEndGenerator::class,
+			"cubiomes_end",
+			$validator,
+			spawnPositionProvider: static fn(int $seed) : Vector3 => CubiomesWorldGenerator::findSpawn($seed, \Cubiomes\DIM_END)
 		);
 	}
 
