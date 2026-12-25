@@ -4,6 +4,7 @@ main: Newlandpe\CubiomesGenerator\Main
 api: 5.0.0
 author: ChernegaSergiy
 description: "Native Minecraft 1.18+ world generation using the ext-cubiomes PHP extension."
+website: https://github.com/newlandpe/CubiomesGenerator
 # the generator must be registered before worlds are loaded
 load: STARTUP
 extensions:
