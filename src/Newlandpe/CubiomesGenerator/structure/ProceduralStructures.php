@@ -207,9 +207,7 @@ final class ProceduralStructures{
 			$max = 20 - $step;
 			$mat = ($step % 3 === 0) ? $cutSandstone : $sandstone;
 			self::fillBox($blocks, $sy, $sz, $min, $y, $min, $max, $y, $max, $mat);
-			if($max - $min >= 2){
-				self::fillBox($blocks, $sy, $sz, $min + 1, $y, $min + 1, $max - 1, $y, $max - 1, $air);
-			}
+			self::fillBox($blocks, $sy, $sz, $min + 1, $y, $min + 1, $max - 1, $y, $max - 1, $air);
 		}
 		//apex skylight opening
 		self::fillBox($blocks, $sy, $sz, 9, $floorY + 9, 9, 11, $floorY + 9, 11, $air);
@@ -481,7 +479,7 @@ final class ProceduralStructures{
 			$sx = $bx1 - $bx0 + 1;
 			$sy = $by1 - $by0 + 1;
 			$sz = $bz1 - $bz0 + 1;
-			if($sx < 1 || $sy < 1 || $sz < 1 || $sx > 40 || $sy > 20 || $sz > 40 || $sx * $sy * $sz > 65536){
+			if($sx < 1 || $sy < 1 || $sz < 1 || $sx > 40 || $sy > 20 || $sz > 40){
 				continue;
 			}
 			if(!self::withinReach($bx0, $bz0, $sx, $sz, $ox, $oz, 96)){
@@ -612,7 +610,7 @@ final class ProceduralStructures{
 			$sx = $bx1 - $bx0 + 1;
 			$sy = $by1 - $by0 + 1;
 			$sz = $bz1 - $bz0 + 1;
-			if($sx < 1 || $sy < 1 || $sz < 1 || $sx > 32 || $sy > 24 || $sz > 32 || $sx * $sy * $sz > 65536){
+			if($sx < 1 || $sy < 1 || $sz < 1 || $sx > 32 || $sy > 24 || $sz > 32){
 				continue;
 			}
 			if(!self::withinReach($bx0, $bz0, $sx, $sz, $ox, $oz, 128)){
@@ -717,7 +715,7 @@ final class ProceduralStructures{
 							[$cx - 2, $cz + 1, "east"], [$cx - 2, $cz, "east"], [$cx - 2, $cz - 1, "east"],
 						];
 						foreach($frames as $bit => [$fx, $fz, $facing]){
-							if($fx >= 0 && $fx < $sx && $fz >= 0 && $fz < $sz){
+							if($fx < $sx && $fz < $sz){
 								$blocks[self::idx($fx, $py, $fz, $sy, $sz)] = self::state(
 									"minecraft:end_portal_frame",
 									VanillaBlocks::STONE(),
@@ -813,7 +811,7 @@ final class ProceduralStructures{
 			$sx = $bx1 - $bx0 + 1;
 			$sy = $by1 - $by0 + 1;
 			$sz = $bz1 - $bz0 + 1;
-			if($sx < 1 || $sy < 1 || $sz < 1 || $sx > 32 || $sy > 24 || $sz > 32 || $sx * $sy * $sz > 65536){
+			if($sx < 1 || $sy < 1 || $sz < 1 || $sx > 32 || $sy > 24 || $sz > 32){
 				continue;
 			}
 			if(!self::withinReach($bx0, $bz0, $sx, $sz, $ox, $oz, 96)){

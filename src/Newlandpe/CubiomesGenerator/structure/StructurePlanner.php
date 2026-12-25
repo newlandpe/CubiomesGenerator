@@ -805,10 +805,11 @@ final class StructurePlanner{
 			if($numOreBlocks >= 0){
 				$orePlaced = 0;
 				foreach($template->blocks as $index => $id){
-					if($random->nextBoundedInt(10) === 0){
+					$roll = $random->nextBoundedInt(100);
+					if($roll < 10){
 						continue;
 					}
-					if($orePlaced < $numOreBlocks && $random->nextBoundedInt(10) === 0){
+					if($orePlaced < $numOreBlocks && $roll < 19){
 						$blocks[$index] = $ore;
 						++$orePlaced;
 					}else{
