@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace Newlandpe\CubiomesGenerator\structure;
 
 use Cubiomes\WorldGenerator;
-use pocketmine\block\tile\Chest;
+use pocketmine\block\tile\Container;
 use pocketmine\item\enchantment\EnchantmentInstance;
 use pocketmine\item\enchantment\StringToEnchantmentParser;
 use pocketmine\item\Item;
@@ -21,7 +21,7 @@ use function str_starts_with;
 use function substr;
 
 /**
- * Populates structure chests using cubiomes loot tables and deterministic loot seeds.
+ * Populates structure containers using cubiomes loot tables and deterministic loot seeds.
  */
 final class LootPopulator{
 
@@ -31,7 +31,7 @@ final class LootPopulator{
 		"binding_curse" => "binding",
 	];
 
-	public static function populate(Chest $tile, string $lootTable, int $lootSeed, int $mcVersion) : void{
+	public static function populate(Container $tile, string $lootTable, int $lootSeed, int $mcVersion) : void{
 		try{
 			$entries = WorldGenerator::generateLoot($lootTable, $lootSeed, $mcVersion);
 		}catch(ValueError){

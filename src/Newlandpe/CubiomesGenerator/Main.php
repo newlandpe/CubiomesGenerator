@@ -8,8 +8,7 @@ use Newlandpe\CubiomesGenerator\structure\LootPopulator;
 use Newlandpe\CubiomesGenerator\structure\SetDirectoryTask;
 use Newlandpe\CubiomesGenerator\structure\StructureLibrary;
 use Newlandpe\CubiomesGenerator\structure\StructurePlacer;
-use pocketmine\block\Chest;
-use pocketmine\block\tile\Chest as ChestTile;
+use pocketmine\block\tile\Container;
 use pocketmine\event\Listener;
 use pocketmine\event\world\ChunkPopulateEvent;
 use pocketmine\event\world\WorldUnloadEvent;
@@ -17,10 +16,11 @@ use pocketmine\math\Vector3;
 use pocketmine\plugin\PluginBase;
 use pocketmine\world\generator\GeneratorManager;
 use pocketmine\world\generator\InvalidGeneratorOptionsException;
+use pocketmine\world\World;
 
 final class Main extends PluginBase implements Listener{
 
-	/** @var array<int, CubiomesWorldGenerator> world ID => main-thread instance */
+	/** @var array<int, AbstractCubiomesGenerator> world ID => main-thread instance */
 	private array $generators = [];
 
 
@@ -74,31 +74,53 @@ final class Main extends PluginBase implements Listener{
 		$this->getServer()->getPluginManager()->registerEvents($this, $this);
 	}
 
+	public function isSlimeChunk(World $world, int $chunkX, int $chunkZ) : bool{
+		return $this->generatorFor($world)?->isSlimeChunk($chunkX, $chunkZ) ?? false;
+	}
+
+	private function generatorFor(World $world) : ?AbstractCubiomesGenerator{
+		$data = $world->getProvider()->getWorldData();
+		$name = $data->getGenerator();
+		if($name !== "cubiomes" && $name !== "cubiomes_nether" && $name !== "cubiomes_end"){
+			return null;
+		}
+		if(!isset($this->generators[$world->getId()])){
+			$seed = $world->getSeed();
+			$options = $data->getGeneratorOptions();
+			$this->generators[$world->getId()] = match($name){
+				"cubiomes_nether" => new CubiomesNetherGenerator($seed, $options),
+				"cubiomes_end" => new CubiomesEndGenerator($seed, $options),
+				default => new CubiomesWorldGenerator($seed, $options),
+			};
+		}
+		return $this->generators[$world->getId()];
+	}
+
 	/**
-	 * The generator only writes block states. Blocks with data (chests, beds,
-	 * flower pots, banners, ...) get their tile here, on the main thread.
+	 * The generator only writes block states. Blocks with data (chests, barrels,
+	 * beds, flower pots, banners, ...) get their tile here, on the main thread.
 	 *
 	 * @priority LOWEST
 	 */
 	public function onChunkPopulate(ChunkPopulateEvent $event) : void{
 		$world = $event->getWorld();
-		$data = $world->getProvider()->getWorldData();
-		if($data->getGenerator() !== "cubiomes"){
+		$generator = $this->generatorFor($world);
+		if($generator === null){
 			return;
 		}
-		$generator = $this->generators[$world->getId()]
-			??= new CubiomesWorldGenerator($world->getSeed(), $data->getGeneratorOptions());
 		$x = $event->getChunkX();
 		$z = $event->getChunkZ();
+		$minY = $generator->getDimension() === \Cubiomes\DIM_OVERWORLD ? -64 : 0;
+		$maxY = $generator->getDimension() === \Cubiomes\DIM_OVERWORLD ? 319 : 127;
 		$pieces = $generator->structurePieces($x, $z);
-		foreach(StructurePlacer::tileBlocks($x, $z, $pieces) as [$bx, $by, $bz, $block]){
+		foreach(StructurePlacer::tileBlocks($x, $z, $pieces, $minY, $maxY) as [$bx, $by, $bz, $block]){
 			//a later piece may have replaced it
 			if($world->getBlockAt($bx, $by, $bz)->getTypeId() === $block->getTypeId()){
 				$world->setBlockAt($bx, $by, $bz, clone $block, false);
-				if($block instanceof Chest){
-					$tile = $world->getTileAt($bx, $by, $bz);
+				$tile = $world->getTileAt($bx, $by, $bz);
+				if($tile instanceof Container){
 					$loot = StructurePlacer::chestLootAt($bx, $bz, $pieces);
-					if($tile instanceof ChestTile && $loot !== null){
+					if($loot !== null){
 						LootPopulator::populate($tile, $loot["lootTable"], $loot["lootSeed"], $generator->getMcVersion());
 					}
 				}

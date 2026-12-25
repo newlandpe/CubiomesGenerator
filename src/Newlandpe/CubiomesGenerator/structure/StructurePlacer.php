@@ -35,8 +35,21 @@ final class StructurePlacer{
 
 	/** @var array<int, bool> */
 	private array $open = [];
+	private readonly int $minY;
+	private readonly int $maxY;
 
-	public function __construct(private readonly WorldGenerator $native){}
+	public function __construct(
+		private readonly WorldGenerator $native,
+		int $dimension = \Cubiomes\DIM_OVERWORLD
+	){
+		if($dimension === \Cubiomes\DIM_OVERWORLD){
+			$this->minY = self::MIN_Y;
+			$this->maxY = self::MAX_Y;
+		}else{
+			$this->minY = 0;
+			$this->maxY = 127;
+		}
+	}
 
 	/** @param list<PlacedPiece> $pieces */
 	public function place(Chunk $chunk, int $chunkX, int $chunkZ, array $pieces) : void{
@@ -72,7 +85,7 @@ final class StructurePlacer{
 				}elseif(($piece->flags & PlacedPiece::FLOOD) !== 0 && $id === Block::EMPTY_STATE_ID && $wy <= self::SEA_LEVEL){
 					$id = $water;
 				}
-				if($wy >= self::MIN_Y && $wy <= self::MAX_Y){
+				if($wy >= $this->minY && $wy <= $this->maxY){
 					$chunk->setBlockStateId($wx & 15, $wy, $wz & 15, $id);
 					if(($piece->flags & PlacedPiece::FLOOD) !== 0 && $wy <= self::SEA_LEVEL && $this->needsWater($id)){
 						$wet[$wy >> 4][] = [$wx & 15, $wy & 15, $wz & 15];
@@ -112,7 +125,7 @@ final class StructurePlacer{
 	 * @param list<PlacedPiece> $pieces
 	 * @return iterable<array{int, int, int, Block}>
 	 */
-	public static function tileBlocks(int $chunkX, int $chunkZ, array $pieces) : iterable{
+	public static function tileBlocks(int $chunkX, int $chunkZ, array $pieces, int $minY = self::MIN_Y, int $maxY = self::MAX_Y) : iterable{
 		foreach($pieces as $piece){
 			if(($piece->flags & PlacedPiece::TERRAIN) !== 0 || !$piece->intersectsChunk($chunkX, $chunkZ)){
 				continue;
@@ -122,7 +135,7 @@ final class StructurePlacer{
 				$wx = $piece->x + $x;
 				$wy = $piece->y + $y;
 				$wz = $piece->z + $z;
-				if(($wx >> 4) === $chunkX && ($wz >> 4) === $chunkZ && $wy >= self::MIN_Y && $wy <= self::MAX_Y){
+				if(($wx >> 4) === $chunkX && ($wz >> 4) === $chunkZ && $wy >= $minY && $wy <= $maxY){
 					yield [$wx, $wy, $wz, $block];
 				}
 			}
@@ -187,8 +200,8 @@ final class StructurePlacer{
 				if(($piece->flags & PlacedPiece::CLEAR) !== 0){
 					//cut the hillside (and overhanging foliage) above the piece
 					$top = $piece->y + $t->sizeY;
-					$limit = min(self::MAX_Y, max($this->native->getSurfaceHeight($wx, $wz) + 8, $top + 4));
-					for($y = max($top, self::MIN_Y); $y <= min($limit, $top + self::MAX_CLEARING); ++$y){
+					$limit = min($this->maxY, max($this->native->getSurfaceHeight($wx, $wz) + 8, $top + 4));
+					for($y = max($top, $this->minY); $y <= min($limit, $top + self::MAX_CLEARING); ++$y){
 						$chunk->setBlockStateId($x, $y, $z, Block::EMPTY_STATE_ID);
 					}
 				}
@@ -200,7 +213,7 @@ final class StructurePlacer{
 				if($floor === null || $floor === Block::EMPTY_STATE_ID){
 					continue;
 				}
-				for($y = $piece->y - 1; $y >= max(self::MIN_Y, $piece->y - self::MAX_FOUNDATION); --$y){
+				for($y = $piece->y - 1; $y >= max($this->minY, $piece->y - self::MAX_FOUNDATION); --$y){
 					if(!$this->isOpen($chunk->getBlockStateId($x, $y, $z))){
 						break;
 					}

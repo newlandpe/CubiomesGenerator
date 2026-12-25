@@ -5,21 +5,10 @@ declare(strict_types=1);
 namespace Newlandpe\CubiomesGenerator;
 
 use Cubiomes\WorldGenerator;
-use Newlandpe\CubiomesGenerator\structure\Features;
-use Newlandpe\CubiomesGenerator\structure\PlacedPiece;
-use Newlandpe\CubiomesGenerator\structure\StructureLibrary;
-use Newlandpe\CubiomesGenerator\structure\StructurePlacer;
-use Newlandpe\CubiomesGenerator\structure\StructurePlanner;
-use pocketmine\block\Block;
 use pocketmine\block\utils\DyeColor;
 use pocketmine\block\VanillaBlocks;
 use pocketmine\math\Vector3;
-use pocketmine\world\ChunkManager;
-use pocketmine\world\format\Chunk;
-use pocketmine\world\format\SubChunk;
-use pocketmine\world\generator\Generator;
 use pocketmine\world\generator\InvalidGeneratorOptionsException;
-use function count;
 use function max;
 
 /**
@@ -29,7 +18,7 @@ use function max;
  * Generator options (preset): "" for the newest supported version, or one of
  * the keys of self::VERSIONS, e.g. "1.20".
  */
-final class CubiomesWorldGenerator extends Generator{
+final class CubiomesWorldGenerator extends AbstractCubiomesGenerator{
 
 	private const VERSIONS = [
 		"" => \Cubiomes\MC_1_21,
@@ -58,15 +47,8 @@ final class CubiomesWorldGenerator extends Generator{
 		"newest" => \Cubiomes\MC_NEWEST,
 	];
 
-	private WorldGenerator $native;
-	private int $mcVersion;
-	private ?StructurePlanner $planner = null;
-	private ?StructureLibrary $library = null;
-
 	public function __construct(int $seed, string $preset){
-		parent::__construct($seed, $preset);
-		$this->mcVersion = self::parseVersion($preset);
-		$this->native = new WorldGenerator($seed, self::blockStateMap(), $this->mcVersion);
+		parent::__construct($seed, $preset, \Cubiomes\DIM_OVERWORLD);
 	}
 
 	/** @throws InvalidGeneratorOptionsException */
@@ -169,56 +151,5 @@ final class CubiomesWorldGenerator extends Generator{
 			$map[$name] = $block->getStateId();
 		}
 		return $map;
-	}
-
-	public function generateChunk(ChunkManager $world, int $chunkX, int $chunkZ) : void{
-		[$blocks, $biomes] = $this->native->generateChunk($chunkX, $chunkZ);
-
-		$subChunks = [];
-		foreach($blocks as $y => $layer){
-			$palette = $layer->getPalette();
-			$isAir = count($palette) === 1 && $palette[0] === Block::EMPTY_STATE_ID;
-			$subChunks[$y] = new SubChunk(Block::EMPTY_STATE_ID, $isAir ? [] : [$layer], $biomes[$y]);
-		}
-		$world->setChunk($chunkX, $chunkZ, new Chunk($subChunks, false));
-	}
-
-	public function populateChunk(ChunkManager $world, int $chunkX, int $chunkZ) : void{
-		//ores, trees and plants are generated natively by generateChunk()
-		$chunk = $world->getChunk($chunkX, $chunkZ);
-		$pieces = $this->structurePieces($chunkX, $chunkZ);
-		if($chunk !== null && $pieces !== []){
-			(new StructurePlacer($this->native))->place($chunk, $chunkX, $chunkZ, $pieces);
-		}
-	}
-
-	public function getMcVersion() : int{
-		return $this->mcVersion;
-	}
-
-	/**
-	 * Pieces of every structure near the chunk; empty without fetched templates.
-	 *
-	 * @return list<PlacedPiece>
-	 */
-	public function structurePieces(int $chunkX, int $chunkZ) : array{
-		$library = StructureLibrary::get();
-		if($library === null){
-			return [];
-		}
-		if($library !== $this->library){
-			$this->library = $library;
-			$this->planner = new StructurePlanner($library, $this->native, $this->seed);
-		}
-		$pieces = [];
-		foreach([...$this->native->getStructuresForChunk($chunkX, $chunkZ),
-				...Features::near($this->native, $this->seed, $chunkX, $chunkZ)] as $structure){
-			foreach($this->planner->plan($structure) as $piece){
-				if($piece->intersectsChunk($chunkX, $chunkZ)){
-					$pieces[] = $piece;
-				}
-			}
-		}
-		return $pieces;
 	}
 }
