@@ -12,7 +12,7 @@ require __DIR__ . "/common.php";
 $namespacePrefix = "Newlandpe\\CubiomesGenerator\\";
 spl_autoload_register(static function(string $class) use ($namespacePrefix) : void{
 	if(str_starts_with($class, $namespacePrefix)){
-		require __DIR__ . "/../src/" . str_replace("\\", "/", substr($class, strlen($namespacePrefix))) . ".php";
+		require __DIR__ . "/../src/" . str_replace("\\", "/", $class) . ".php";
 	}
 });
 
