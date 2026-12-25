@@ -27,6 +27,7 @@ use Newlandpe\CubiomesGenerator\structure\StructurePlanner;
 use Newlandpe\CubiomesGenerator\structure\StructureTemplate;
 use Newlandpe\CubiomesGenerator\structure\TemplateException;
 use Newlandpe\CubiomesGenerator\structure\TemplateLoader;
+use pocketmine\block\Block;
 use pocketmine\block\VanillaBlocks;
 use pocketmine\math\Facing;
 use pocketmine\nbt\BigEndianNbtSerializer;
@@ -206,6 +207,33 @@ foreach(["buried_treasure", "desert_well", "geode", "desert_pyramid", "jungle_te
 		check(count($pieces[0]->chestLoot) === 4, "desert_pyramid has 4 chest loot entries");
 	}elseif($type === "jungle_temple" && $pieces !== []){
 		check(count($pieces[0]->chestLoot) === 4, "jungle_temple has 4 container loot entries (2 dispensers + 2 chests)");
+	}elseif($type === "mineshaft" && $pieces !== []){
+		$corridor = null;
+		foreach($pieces as $piece){
+			$t = $piece->template;
+			if($t->sizeY === 4 && (($t->sizeX === 3 && $t->sizeZ >= 10) || ($t->sizeZ === 3 && $t->sizeX >= 10))){
+				$corridor = $t;
+				break;
+			}
+		}
+		check($corridor !== null, "mineshaft has a 4-block-tall corridor template");
+		if($corridor !== null){
+			$alongX = $corridor->sizeX >= $corridor->sizeZ;
+			$len = $alongX ? $corridor->sizeX : $corridor->sizeZ;
+			$clearanceOk = true;
+			for($offset = 2; $offset < $len; $offset += 5){
+				$cx = $alongX ? $offset : ($corridor->sizeX >> 1);
+				$cz = $alongX ? ($corridor->sizeZ >> 1) : $offset;
+				$floor = $corridor->blocks[$corridor->index($cx, 0, $cz)] ?? Block::EMPTY_STATE_ID;
+				$head = $corridor->blocks[$corridor->index($cx, 2, $cz)] ?? -1;
+				$beam = $corridor->blocks[$corridor->index($cx, 3, $cz)] ?? Block::EMPTY_STATE_ID;
+				if($floor === Block::EMPTY_STATE_ID || $head !== Block::EMPTY_STATE_ID || $beam === Block::EMPTY_STATE_ID){
+					$clearanceOk = false;
+					break;
+				}
+			}
+			check($clearanceOk, "mineshaft corridor beams keep 2-block-tall clearance above floor");
+		}
 	}
 }
 $shs = $owNative->getStrongholds(3);
