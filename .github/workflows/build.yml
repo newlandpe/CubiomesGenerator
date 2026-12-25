@@ -23,7 +23,7 @@ jobs:
         uses: actions/checkout@v7
         with:
           repository: newlandpe/ext-cubiomes
-          ref: a45fc54331ecb079e7754188f8f46fd303857120
+          ref: 311389ef8512736fce824b712a5825bc318b59dd
           path: .build/ext-cubiomes
           sparse-checkout: stubs/cubiomes.stub.php
           sparse-checkout-cone-mode: false
