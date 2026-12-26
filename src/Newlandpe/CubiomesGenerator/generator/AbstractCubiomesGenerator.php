@@ -33,6 +33,7 @@ abstract class AbstractCubiomesGenerator extends Generator{
 	protected int $flags;
 
 	private readonly StructureSource $source;
+	private readonly StructurePlacer $placer;
 	private ?EndStructureSource $endSource = null;
 	private ?StructurePlanner $planner = null;
 	private ?StructureLibrary $library = null;
@@ -44,6 +45,7 @@ abstract class AbstractCubiomesGenerator extends Generator{
 		$this->dimension = $dimension;
 		$this->native = new WorldGenerator($seed, BlockStateMap::create(), $this->mcVersion, $dimension, $this->flags);
 		$this->source = $this->createStructureSource();
+		$this->placer = new StructurePlacer($this->native, $dimension);
 	}
 
 	protected function createStructureSource() : StructureSource{
@@ -67,7 +69,7 @@ abstract class AbstractCubiomesGenerator extends Generator{
 		$chunk = $world->getChunk($chunkX, $chunkZ);
 		$pieces = $this->structurePieces($chunkX, $chunkZ);
 		if($chunk !== null && $pieces !== []){
-			(new StructurePlacer($this->native, $this->dimension))->place($chunk, $chunkX, $chunkZ, $pieces);
+			$this->placer->place($chunk, $chunkX, $chunkZ, $pieces);
 		}
 	}
 
