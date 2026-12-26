@@ -6,6 +6,7 @@ namespace Newlandpe\CubiomesGenerator\structure\builder;
 
 use Cubiomes\WorldGenerator;
 use Newlandpe\CubiomesGenerator\block\JavaBlockTranslator;
+use Newlandpe\CubiomesGenerator\generator\Dimension;
 use pocketmine\block\Block;
 use function abs;
 use function min;
@@ -15,15 +16,15 @@ abstract class ProceduralStructureBuilder implements StructureBuilder{
 
 	public function __construct(protected readonly WorldGenerator $native){}
 
-	protected const SEA_LEVEL = 62;
+	protected const SEA_LEVEL = Dimension::SEA_LEVEL;
 
-	protected const OVERWORLD_MIN_Y = -63;
+	protected const OVERWORLD_MIN_Y = Dimension::OVERWORLD_MIN_Y + 1;
 
-	protected const OVERWORLD_MAX_Y = 318;
+	protected const OVERWORLD_MAX_Y = Dimension::OVERWORLD_MAX_Y - 1;
 
-	protected const NETHER_END_MIN_Y = 1;
+	protected const NETHER_END_MIN_Y = Dimension::NETHER_END_MIN_Y + 1;
 
-	protected const NETHER_END_MAX_Y = 126;
+	protected const NETHER_END_MAX_Y = Dimension::NETHER_END_MAX_Y - 1;
 
 	/** @param array<string, string> $props */
 	protected static function block(string $javaName, Block $fallback, array $props = []) : Block{

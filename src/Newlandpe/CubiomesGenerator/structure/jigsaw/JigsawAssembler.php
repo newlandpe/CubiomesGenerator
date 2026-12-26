@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Newlandpe\CubiomesGenerator\structure\jigsaw;
 
+use Newlandpe\CubiomesGenerator\generator\Dimension;
 use Newlandpe\CubiomesGenerator\structure\template\StructureLibrary;
 use Newlandpe\CubiomesGenerator\structure\template\StructureTemplate;
 use pocketmine\math\Facing;
@@ -24,7 +25,6 @@ use function substr;
 final class JigsawAssembler{
 
 	private const MAX_PIECES = 160;
-	private const SEA_LEVEL = 62;
 
 	/** pools which only spawn entities or vanilla "features" */
 	private const SKIPPED_POOLS = ["villagers", "animals", "cats", "sheep", "iron_golem", "trees"];
@@ -129,7 +129,7 @@ final class JigsawAssembler{
 						//a building next to a street stands on the ground there
 						//never below the water line: a house would become a hole in the river
 						$ground = ($this->surface)($targetX, $targetZ);
-						$y = ($this->flat ? max($ground, self::SEA_LEVEL) : $ground) + 1 - $other->y;
+						$y = ($this->flat ? max($ground, Dimension::SEA_LEVEL) : $ground) + 1 - $other->y;
 					}elseif($terrain && !$parent["terrain"]){
 						$y = $sourceY - 1;
 					}else{
