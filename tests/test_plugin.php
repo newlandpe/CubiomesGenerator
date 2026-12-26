@@ -540,6 +540,44 @@ if(is_dir($featuresDir)){
 	check($treeCount >= 30 && $treeZero === 0, "BDS features dir generated $treeCount tree features ($treeZero empty)");
 }
 
+echo "-- PlacedPiece::KEEP_AIR\n";
+$stoneId = VanillaBlocks::STONE()->getStateId();
+$obsidianId = VanillaBlocks::OBSIDIAN()->getStateId();
+$waterId = VanillaBlocks::WATER()->getStateId();
+$keepAirTpl = new StructureTemplate(2, 1, 2, [
+	$obsidianId,
+	Block::EMPTY_STATE_ID,
+	Block::EMPTY_STATE_ID,
+	$obsidianId,
+]);
+$keepAirPlacer = new StructurePlacer($owNative);
+$fillChunk = static function(int $fillId) use ($makeEmptyChunk) : pocketmine\world\format\Chunk{
+	$chunk = $makeEmptyChunk();
+	for($x = 0; $x < 2; ++$x){
+		for($z = 0; $z < 2; ++$z){
+			$chunk->setBlockStateId($x, 60, $z, $fillId);
+		}
+	}
+	return $chunk;
+};
+$keptChunk = $fillChunk($stoneId);
+$keepAirPlacer->place($keptChunk, 0, 0, [new PlacedPiece($keepAirTpl, 0, 60, 0, PlacedPiece::KEEP_AIR)]);
+check($keptChunk->getBlockStateId(0, 60, 0) === $obsidianId
+	&& $keptChunk->getBlockStateId(1, 60, 1) === $obsidianId
+	&& $keptChunk->getBlockStateId(0, 60, 1) === $stoneId
+	&& $keptChunk->getBlockStateId(1, 60, 0) === $stoneId,
+	"KEEP_AIR places solid blocks while preserving existing terrain");
+$keptWaterChunk = $fillChunk($waterId);
+$keepAirPlacer->place($keptWaterChunk, 0, 0, [new PlacedPiece($keepAirTpl, 0, 60, 0, PlacedPiece::KEEP_AIR)]);
+check($keptWaterChunk->getBlockStateId(0, 60, 1) === $waterId
+	&& $keptWaterChunk->getBlockStateId(1, 60, 0) === $waterId,
+	"KEEP_AIR preserves existing water");
+$overwrittenChunk = $fillChunk($stoneId);
+$keepAirPlacer->place($overwrittenChunk, 0, 0, [new PlacedPiece($keepAirTpl, 0, 60, 0, 0)]);
+check($overwrittenChunk->getBlockStateId(0, 60, 1) === Block::EMPTY_STATE_ID
+	&& $overwrittenChunk->getBlockStateId(1, 60, 0) === Block::EMPTY_STATE_ID,
+	"without KEEP_AIR template air overwrites existing terrain");
+
 $directory = $argv[1] ?? __DIR__ . "/../structures";
 if(!is_dir($directory)){
 	echo "\n(no templates in $directory: skipping the tests which need them)\n";
@@ -611,12 +649,16 @@ foreach(["village", "pillager_outpost", "igloo", "shipwreck", "ocean_ruin", "rui
 	$sizes = [];
 	$ms = 0;
 	$reach = 0;
+	$portalCleared = 0;
 	foreach(array_slice($found[$type] ?? [], 0, 8) as $s){
 		$start = hrtime(true);
 		$pieces = $planner->plan($s);
 		$ms += (hrtime(true) - $start) / 1e6;
 		$sizes[] = count($pieces);
 		foreach($pieces as $p){
+			if($type === "ruined_portal" && ($p->flags & PlacedPiece::CLEAR) !== 0){
+				++$portalCleared;
+			}
 			$reach = max($reach, abs($p->x - $s["x"] - 8), abs($p->x + $p->template->sizeX - $s["x"] - 8),
 				abs($p->z - $s["z"] - 8), abs($p->z + $p->template->sizeZ - $s["z"] - 8));
 		}
@@ -625,6 +667,9 @@ foreach(["village", "pillager_outpost", "igloo", "shipwreck", "ocean_ruin", "rui
 		"ruined_portal" => 32, "ancient_city" => 128, "trail_ruins" => 80][$type];
 	check($sizes !== [] && max($sizes) > 0 && $reach <= $limit,
 		sprintf("%-16s pieces %s, reach %d <= %d, %.0f ms", $type, implode(",", $sizes), $reach, $limit, $ms));
+	if($type === "ruined_portal"){
+		check($portalCleared === 0, "ruined_portal pieces never set PlacedPiece::CLEAR");
+	}
 }
 //mansions are rare: look further
 $mansions = [];

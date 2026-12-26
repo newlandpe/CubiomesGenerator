@@ -69,6 +69,8 @@ final class StructurePlacer{
 						$id = $planks; //streets cross water as a boardwalk
 					}
 					$wy = max($surface, self::SEA_LEVEL) + $y;
+				}elseif(($piece->flags & PlacedPiece::KEEP_AIR) !== 0 && $id === Block::EMPTY_STATE_ID){
+					continue;
 				}elseif(($piece->flags & PlacedPiece::FLOOD) !== 0 && $id === Block::EMPTY_STATE_ID && $wy <= self::SEA_LEVEL){
 					$id = $water;
 				}

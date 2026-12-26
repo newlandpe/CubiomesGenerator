@@ -39,6 +39,6 @@ final class RuinedPortalNetherBuilder extends TemplateStructureBuilder{
 		$px = $x + 8 - ($template->sizeX >> 1);
 		$pz = $z + 8 - ($template->sizeZ >> 1);
 		$py = max(32, min(100, $this->surface($x + 8, $z + 8)));
-		return [new PlacedPiece($template, $px, $py, $pz, PlacedPiece::CLEAR, VanillaBlocks::NETHERRACK()->getStateId(), $this->collectChests("ruined_portal_n", $x, $z))];
+		return [new PlacedPiece($template, $px, $py, $pz, PlacedPiece::KEEP_AIR | PlacedPiece::FOUNDATION, VanillaBlocks::NETHERRACK()->getStateId(), $this->collectChests("ruined_portal_n", $x, $z))];
 	}
 }

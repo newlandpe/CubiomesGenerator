@@ -83,12 +83,16 @@ final class RuinedPortalBuilder extends TemplateStructureBuilder{
 			$mirror = $variant["mirror"];
 			if($variant["underground"]){
 				$placement = $variant["biome"] === 3 ? "in_mountain" : "underground";
+			}elseif($placement === "underground" || $placement === "in_mountain"){
+				$placement = "on_land_surface";
 			}
+			$airpocket = $variant["airpocket"] && ($placement === "underground" || $placement === "in_mountain");
 		}else{
 			$giant = $random->nextFloat() < 0.05;
 			$idx = $giant ? (1 + $random->nextBoundedInt(3)) : (1 + $random->nextBoundedInt(10));
 			$rotation = $random->nextBoundedInt(4);
 			$mirror = $random->nextFloat() >= 0.5;
+			$airpocket = $placement === "underground" || $placement === "in_mountain";
 		}
 		$name = "ruined_portal/" . ($giant ? "giant_portal_$idx" : "portal_$idx");
 		$template = $this->template($name);
@@ -126,7 +130,17 @@ final class RuinedPortalBuilder extends TemplateStructureBuilder{
 				break;
 			}
 		}
-		return [new PlacedPiece($template, $px, $floorY, $pz, PlacedPiece::CLEAR, VanillaBlocks::DIRT()->getStateId(), $this->collectChests("ruined_portal", $x, $z))];
+		$flags = 0;
+		if(!$airpocket){
+			$flags |= PlacedPiece::KEEP_AIR;
+		}
+		if($placement === "on_ocean_floor" || $floorY < self::SEA_LEVEL){
+			$flags |= PlacedPiece::FLOOD;
+		}
+		if($placement === "on_land_surface" || $placement === "on_ocean_floor"){
+			$flags |= PlacedPiece::FOUNDATION;
+		}
+		return [new PlacedPiece($template, $px, $floorY, $pz, $flags, VanillaBlocks::DIRT()->getStateId(), $this->collectChests("ruined_portal", $x, $z))];
 	}
 
 	private static function choosePortalHeight(int $min, int $max, Random $random) : int{

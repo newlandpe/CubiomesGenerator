@@ -17,6 +17,8 @@ final class PlacedPiece{
 	public const TERRAIN = 4;
 	/** sits in water: empty space below sea level becomes water */
 	public const FLOOD = 8;
+	/** do not overwrite existing world blocks with air from the template */
+	public const KEEP_AIR = 16;
 
 	/**
 	 * @param list<array{x: int, z: int, lootTable: string, lootSeed: int}> $chestLoot
