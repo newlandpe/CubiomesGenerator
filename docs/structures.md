@@ -64,4 +64,4 @@ php /path/to/ext-cubiomes/bin/fetch-structures.php \
   --out=/path/to/PocketMine-MP/plugin_data/CubiomesGenerator
 ```
 
-Restart the server after extracting templates.
+Restart the server after extracting templates. The same `fetch-structures.php` command also extracts `features/` (including `.brarchive` packs), which replaces the built-in C trees with authentic BDS `minecraft:tree_feature` definitions when `ext-cubiomes` supports `Cubiomes\NO_TREES`.
