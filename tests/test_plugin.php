@@ -31,6 +31,9 @@ use Newlandpe\CubiomesGenerator\structure\template\TemplateException;
 use Newlandpe\CubiomesGenerator\structure\template\TemplateLoader;
 use Newlandpe\CubiomesGenerator\generator\GeneratorPreset;
 use Newlandpe\CubiomesGenerator\structure\placement\TileQuery;
+use Newlandpe\CubiomesGenerator\tree\BdsTreeGenerator;
+use Newlandpe\CubiomesGenerator\tree\BdsTreeLoader;
+use Newlandpe\CubiomesGenerator\tree\TreePlacer;
 use pocketmine\block\Block;
 use pocketmine\block\Rail;
 use pocketmine\block\RuntimeBlockStateRegistry;
@@ -434,6 +437,108 @@ $originBiome = $owNative->getJavaBiomeAt(0, 64, 0);
 check($slimeGen->checkForBiomes(-32, -32, 64, 64, [$originBiome], [], [], 4, 16), "checkForBiomes finds origin biome");
 check($slimeGen->getBiomeCenters(-64, -64, 128, 128, $originBiome, 1, 1, 8) !== [], "getBiomeCenters returns centers");
 check(is_float(\Cubiomes\WorldGenerator::isQuadBase("swamp_hut", 12345)), "isQuadBase returns float");
+
+echo "-- BDS tree features\n";
+$stripped = BdsTreeLoader::stripJsonComments("{\"url\":\"https://example.com//ok\" // trailing comment\n}\n");
+$decodedStripped = json_decode($stripped, true);
+check(is_array($decodedStripped) && $decodedStripped["url"] === "https://example.com//ok",
+	"stripJsonComments strips // comments without corrupting strings");
+
+$syntheticTreeJson = <<<'JSON'
+{
+  "format_version": "1.13.0",
+  // oak tree with omitted default block state properties
+  "minecraft:tree_feature": {
+    "description": {
+      "identifier": "minecraft:test_oak_tree_feature"
+    },
+    "base_block": "minecraft:dirt",
+    "trunk": {
+      "trunk_height": { "range_min": 4, "range_max": 6 },
+      "trunk_block": { "name": "minecraft:oak_log" }
+    },
+    "canopy": {
+      "canopy_offset": { "min": -3, "max": 0 },
+      "leaf_block": { "name": "minecraft:oak_leaves" }
+    }
+  }
+}
+JSON;
+$syntheticTree = BdsTreeLoader::parse($syntheticTreeJson);
+check($syntheticTree !== null && $syntheticTree->id === "minecraft:test_oak_tree_feature"
+	&& $syntheticTree->trunkType === "trunk" && $syntheticTree->canopyType === "canopy"
+	&& $syntheticTree->leafStates !== [] && $syntheticTree->baseState !== null,
+	"BdsTreeLoader resolves omitted pillar_axis and persistent_bit defaults");
+
+check(TreePlacer::chooseTree(4, 100, 50) === "oak_tree_feature"
+	&& TreePlacer::chooseTree(178, 100, 10) === "mountain_pine_tree_feature"
+	&& TreePlacer::chooseTree(184, 100, 5) === "tall_mangrove_tree_feature"
+	&& TreePlacer::chooseTree(185, 100, 0) === "cherry_tree_feature"
+	&& TreePlacer::chooseTree(186, 100, 0) === "pale_oak_tree_feature"
+	&& TreePlacer::chooseTree(177, 1, 10) === "birch_tree_feature"
+	&& TreePlacer::chooseTree(2, 0, 0) === null,
+	"TreePlacer::chooseTree maps Java biome IDs accurately");
+
+$makeEmptyChunk = static function() : pocketmine\world\format\Chunk{
+	$subs = [];
+	for($sy = -4; $sy < 20; ++$sy){
+		$subs[$sy] = new pocketmine\world\format\SubChunk(Block::EMPTY_STATE_ID, [], new pocketmine\world\format\PalettedBlockArray(0));
+	}
+	return new pocketmine\world\format\Chunk($subs, false);
+};
+$countNonEmpty = static function(pocketmine\world\format\Chunk $chunk) : int{
+	$n = 0;
+	for($x = 0; $x < 16; ++$x){
+		for($z = 0; $z < 16; ++$z){
+			for($y = -64; $y < 320; ++$y){
+				if($chunk->getBlockStateId($x, $y, $z) !== Block::EMPTY_STATE_ID){
+					++$n;
+				}
+			}
+		}
+	}
+	return $n;
+};
+if($syntheticTree !== null){
+	$treeGen = new BdsTreeGenerator();
+	$cA = $makeEmptyChunk();
+	$cB = $makeEmptyChunk();
+	$treeGen->generate($syntheticTree, new pocketmine\utils\Random(42), $cA, 0, 0, 15, 63, 8, -64, 319);
+	$treeGen->generate($syntheticTree, new pocketmine\utils\Random(42), $cB, 1, 0, 15, 63, 8, -64, 319);
+	check($countNonEmpty($cA) > 0 && $countNonEmpty($cB) > 0, "synthetic BDS tree crosses chunk border cleanly");
+	$cARepeat = $makeEmptyChunk();
+	$treeGen->generate($syntheticTree, new pocketmine\utils\Random(42), $cARepeat, 0, 0, 15, 63, 8, -64, 319);
+	check($countNonEmpty($cA) === $countNonEmpty($cARepeat), "BDS tree generation is deterministic");
+}
+
+$featuresDir = $argv[2] ?? __DIR__ . "/../features";
+if(is_dir($featuresDir)){
+	$treeGen = new BdsTreeGenerator();
+	$treeCount = $treeZero = 0;
+	$parsedByName = [];
+	foreach(glob("$featuresDir/*.json") ?: [] as $fPath){
+		$raw = file_get_contents($fPath);
+		if($raw === false){
+			continue;
+		}
+		$decoded = json_decode(BdsTreeLoader::stripJsonComments($raw), true);
+		if(!is_array($decoded) || !isset($decoded["minecraft:tree_feature"])){
+			continue;
+		}
+		$feat = BdsTreeLoader::parse($raw);
+		if($feat === null){
+			continue;
+		}
+		++$treeCount;
+		$parsedByName[basename($fPath)] = $feat;
+		$tc = $makeEmptyChunk();
+		$treeGen->generate($feat, new pocketmine\utils\Random(12345), $tc, 0, 0, 8, 63, 8, -64, 319);
+		if($countNonEmpty($tc) === 0){
+			++$treeZero;
+		}
+	}
+	check($treeCount >= 30 && $treeZero === 0, "BDS features dir generated $treeCount tree features ($treeZero empty)");
+}
 
 $directory = $argv[1] ?? __DIR__ . "/../structures";
 if(!is_dir($directory)){
