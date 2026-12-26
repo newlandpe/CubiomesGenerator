@@ -12,12 +12,15 @@ use Newlandpe\CubiomesGenerator\structure\source\EndStructureSource;
 use Newlandpe\CubiomesGenerator\structure\source\NetherStructureSource;
 use Newlandpe\CubiomesGenerator\structure\source\StructureSource;
 use Newlandpe\CubiomesGenerator\structure\template\StructureLibrary;
+use Newlandpe\CubiomesGenerator\tree\TreeLibrary;
+use Newlandpe\CubiomesGenerator\tree\TreePlacer;
 use pocketmine\block\Block;
 use pocketmine\world\ChunkManager;
 use pocketmine\world\format\Chunk;
 use pocketmine\world\format\SubChunk;
 use pocketmine\world\generator\Generator;
 use function count;
+use function defined;
 
 /**
  * Shared PocketMine-MP generator base backed by ext-cubiomes.
@@ -34,6 +37,7 @@ abstract class AbstractCubiomesGenerator extends Generator{
 
 	private readonly StructureSource $source;
 	private readonly StructurePlacer $placer;
+	private readonly ?TreePlacer $treePlacer;
 	private ?EndStructureSource $endSource = null;
 	private ?StructurePlanner $planner = null;
 	private ?StructureLibrary $library = null;
@@ -43,9 +47,14 @@ abstract class AbstractCubiomesGenerator extends Generator{
 		$this->mcVersion = GeneratorPreset::parseVersion($preset);
 		$this->flags = GeneratorPreset::parseFlags($preset);
 		$this->dimension = $dimension;
-		$this->native = new WorldGenerator($seed, BlockStateMap::create(), $this->mcVersion, $dimension, $this->flags);
+		$useBdsTrees = $dimension === \Cubiomes\DIM_OVERWORLD && TreeLibrary::get() !== null && defined('Cubiomes\\NO_TREES');
+		$nativeFlags = $this->flags | ($useBdsTrees ? \Cubiomes\NO_TREES : 0);
+		$this->native = new WorldGenerator($seed, BlockStateMap::create(), $this->mcVersion, $dimension, $nativeFlags);
 		$this->source = $this->createStructureSource();
 		$this->placer = new StructurePlacer($this->native, $dimension);
+		$this->treePlacer = $useBdsTrees
+			? new TreePlacer($this->native, $seed, Dimension::minY($dimension), Dimension::maxY($dimension))
+			: null;
 	}
 
 	protected function createStructureSource() : StructureSource{
@@ -67,8 +76,13 @@ abstract class AbstractCubiomesGenerator extends Generator{
 	public function populateChunk(ChunkManager $world, int $chunkX, int $chunkZ) : void{
 		//ores, trees and plants are generated natively by generateChunk()
 		$chunk = $world->getChunk($chunkX, $chunkZ);
+		if($chunk === null){
+			return;
+		}
+		//trees run first so structures always clear and overwrite them cleanly
+		$this->treePlacer?->populate($chunk, $chunkX, $chunkZ);
 		$pieces = $this->structurePieces($chunkX, $chunkZ);
-		if($chunk !== null && $pieces !== []){
+		if($pieces !== []){
 			$this->placer->place($chunk, $chunkX, $chunkZ, $pieces);
 		}
 	}

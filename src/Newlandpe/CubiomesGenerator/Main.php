@@ -11,6 +11,7 @@ use Newlandpe\CubiomesGenerator\generator\SpawnLocator;
 use Newlandpe\CubiomesGenerator\listener\ChunkTileListener;
 use Newlandpe\CubiomesGenerator\structure\template\SetDirectoryTask;
 use Newlandpe\CubiomesGenerator\structure\template\StructureLibrary;
+use Newlandpe\CubiomesGenerator\tree\TreeLibrary;
 use pocketmine\math\Vector3;
 use pocketmine\plugin\PluginBase;
 use pocketmine\world\World;
@@ -47,20 +48,40 @@ final class Main extends PluginBase{
 	}
 
 	protected function onEnable() : void{
-		//see README for ways to provide templates
+		//see README for ways to provide templates and BDS tree features
 		$directory = $this->getDataFolder() . "structures";
 		if(!is_dir($directory)){
 			@mkdir($directory, 0777, true);
 		}
-		if(count(scandir($directory) ?: []) <= 2){
+		$featuresDirectory = $this->getDataFolder() . "features";
+		if(!is_dir($featuresDirectory)){
+			@mkdir($featuresDirectory, 0777, true);
+		}
+
+		$hasStructures = count(scandir($directory) ?: []) > 2;
+		$hasFeatures = count(scandir($featuresDirectory) ?: []) > 2;
+
+		if(!$hasStructures){
 			$this->getLogger()->notice("No structure templates in $directory: template structures are disabled (procedural structures remain enabled). " .
 				"See README for instructions to provide templates.");
 		}else{
 			StructureLibrary::setDirectory($directory);
+		}
+
+		if(!$hasFeatures){
+			$this->getLogger()->notice("No BDS tree features in $featuresDirectory: using built-in C trees. " .
+				"See README for instructions to extract features from BDS.");
+		}else{
+			TreeLibrary::setDirectory($featuresDirectory);
+		}
+
+		if($hasStructures || $hasFeatures){
 			//each worker thread has its own statics; the task precedes any generation task
+			$structuresArg = $hasStructures ? $directory : null;
+			$featuresArg = $hasFeatures ? $featuresDirectory : null;
 			$pool = $this->getServer()->getAsyncPool();
-			$pool->addWorkerStartHook(static function(int $worker) use ($pool, $directory) : void{
-				$pool->submitTaskToWorker(new SetDirectoryTask($directory), $worker);
+			$pool->addWorkerStartHook(static function(int $worker) use ($pool, $structuresArg, $featuresArg) : void{
+				$pool->submitTaskToWorker(new SetDirectoryTask($structuresArg, $featuresArg), $worker);
 			});
 		}
 		$this->getServer()->getPluginManager()->registerEvents(new ChunkTileListener($this->generators), $this);
