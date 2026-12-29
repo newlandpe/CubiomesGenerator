@@ -16,6 +16,7 @@ use function array_slice;
 use function count;
 use function max;
 use function min;
+use function reset;
 
 /**
  * Vanilla Java Edition procedural coral reef generator mirroring
@@ -52,13 +53,16 @@ final class CoralBuilder extends ProceduralStructureBuilder{
 			$blocks[$key] = [$wx, $wy, $wz, $coralBlock];
 			$solid[$key] = true;
 
-			if($random->nextFloat() < 0.25){
+			$topRoll = $random->nextBoundedInt(80);
+			if($topRoll < 20){
 				$plantType = $types[$random->nextBoundedInt($typeCount)];
-				$plant = $random->nextBoundedInt(2) === 0
-					? VanillaBlocks::CORAL()->setCoralType($plantType)->setDead(false)
-					: VanillaBlocks::CORAL_FAN()->setCoralType($plantType)->setDead(false)->setAxis($random->nextBoundedInt(2) === 0 ? Axis::X : Axis::Z);
+				$plant = match($topRoll & 3){
+					0, 1 => VanillaBlocks::CORAL()->setCoralType($plantType)->setDead(false),
+					2 => VanillaBlocks::CORAL_FAN()->setCoralType($plantType)->setDead(false)->setAxis(Axis::X),
+					default => VanillaBlocks::CORAL_FAN()->setCoralType($plantType)->setDead(false)->setAxis(Axis::Z),
+				};
 				$blocks[$aboveKey] = [$wx, $wy + 1, $wz, $plant->getStateId()];
-			}elseif($random->nextFloat() < 0.05){
+			}elseif($topRoll < 23){
 				$pickle = VanillaBlocks::SEA_PICKLE()->setCount(1 + $random->nextBoundedInt(4))->setUnderwater(true);
 				$blocks[$aboveKey] = [$wx, $wy + 1, $wz, $pickle->getStateId()];
 			}
@@ -104,17 +108,16 @@ final class CoralBuilder extends ProceduralStructureBuilder{
 			return [];
 		}
 
-		$minX = $maxX = $minY = $maxY = $minZ = $maxZ = null;
+		$first = reset($blocks);
+		[$minX, $minY, $minZ] = $first;
+		[$maxX, $maxY, $maxZ] = $first;
 		foreach($blocks as [$wx, $wy, $wz]){
-			$minX = $minX === null ? $wx : min($minX, $wx);
-			$maxX = $maxX === null ? $wx : max($maxX, $wx);
-			$minY = $minY === null ? $wy : min($minY, $wy);
-			$maxY = $maxY === null ? $wy : max($maxY, $wy);
-			$minZ = $minZ === null ? $wz : min($minZ, $wz);
-			$maxZ = $maxZ === null ? $wz : max($maxZ, $wz);
-		}
-		if($minX === null || $maxX === null || $minY === null || $maxY === null || $minZ === null || $maxZ === null){
-			return [];
+			$minX = min($minX, $wx);
+			$maxX = max($maxX, $wx);
+			$minY = min($minY, $wy);
+			$maxY = max($maxY, $wy);
+			$minZ = min($minZ, $wz);
+			$maxZ = max($maxZ, $wz);
 		}
 
 		$sizeX = $maxX - $minX + 1;
