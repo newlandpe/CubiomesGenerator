@@ -29,6 +29,9 @@ final class JavaDatapack{
 	/** @var array<string, array<string, mixed>|false> */
 	private array $structures = [];
 
+	/** @var array<string, StructureDefinition|false> */
+	private array $definitions = [];
+
 	/** @var array<string, TemplatePool|false> */
 	private array $pools = [];
 
@@ -92,6 +95,21 @@ final class JavaDatapack{
 		/** @var array<string, mixed> $data */
 		$this->structures[$clean] = $data;
 		return $data;
+	}
+
+	public function structure(string $name) : ?StructureDefinition{
+		$clean = self::stripNamespace($name);
+		if(isset($this->definitions[$clean])){
+			return $this->definitions[$clean] ?: null;
+		}
+		$config = $this->structureConfig($clean);
+		if($config === null){
+			$this->definitions[$clean] = false;
+			return null;
+		}
+		$def = StructureDefinition::fromArray($clean, $config);
+		$this->definitions[$clean] = $def;
+		return $def;
 	}
 
 	public function terrainAdaptation(string $structureName) : ?string{
@@ -188,14 +206,38 @@ final class JavaDatapack{
 			return new TemplatePoolEntry(self::stripNamespace($location), $weight, $projection, $processors);
 		}
 		if($type === "list_pool_element" && isset($element["elements"]) && is_array($element["elements"])){
+			$primary = null;
+			/** @var list<array{location: string, processors: ?string}> $overlays */
+			$overlays = [];
 			foreach($element["elements"] as $sub){
 				if(!is_array($sub)){
 					continue;
 				}
 				$parsed = $this->parseElement($sub, $weight);
-				if($parsed !== null && !$parsed->isEmpty){
-					return $parsed;
+				if($parsed === null || $parsed->isEmpty){
+					continue;
 				}
+				if($primary === null){
+					$primary = $parsed;
+				}else{
+					$overlays[] = ["location" => $parsed->location, "processors" => $parsed->processors];
+					foreach($parsed->overlays as $extra){
+						$overlays[] = $extra;
+					}
+				}
+			}
+			if($primary !== null){
+				if($overlays === []){
+					return $primary;
+				}
+				return new TemplatePoolEntry(
+					$primary->location,
+					$primary->weight,
+					$primary->projection,
+					$primary->processors,
+					false,
+					$overlays
+				);
 			}
 		}
 		return null;

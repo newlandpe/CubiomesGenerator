@@ -126,6 +126,60 @@ final class StructureTemplate{
 		return new self($this->sizeX, $this->sizeY, $this->sizeZ, $blocks, $tiles, [], [], $tileItems, $lootTables);
 	}
 
+	/** Overlays only non-air blocks (and their tiles) from $overlay onto this template. */
+	public function overlayNonAir(self $overlay) : self{
+		$sx = max($this->sizeX, $overlay->sizeX);
+		$sy = max($this->sizeY, $overlay->sizeY);
+		$sz = max($this->sizeZ, $overlay->sizeZ);
+		$blocks = $tiles = $tileItems = $lootTables = [];
+
+		foreach($this->blocks as $index => $id){
+			[$bx, $by, $bz] = $this->position($index);
+			$key = ($bx * $sy + $by) * $sz + $bz;
+			$blocks[$key] = $id;
+			if(isset($this->tileBlocks[$index])){
+				$tiles[$key] = $this->tileBlocks[$index];
+			}
+			if(isset($this->tileItems[$index])){
+				$tileItems[$key] = $this->tileItems[$index];
+			}
+			if(isset($this->lootTables[$index])){
+				$lootTables[$key] = $this->lootTables[$index];
+			}
+		}
+
+		foreach($overlay->blocks as $index => $id){
+			if($id === Block::EMPTY_STATE_ID){
+				continue;
+			}
+			[$bx, $by, $bz] = $overlay->position($index);
+			$key = ($bx * $sy + $by) * $sz + $bz;
+			$blocks[$key] = $id;
+			unset($tiles[$key], $tileItems[$key], $lootTables[$key]);
+			if(isset($overlay->tileBlocks[$index])){
+				$tiles[$key] = $overlay->tileBlocks[$index];
+			}
+			if(isset($overlay->tileItems[$index])){
+				$tileItems[$key] = $overlay->tileItems[$index];
+			}
+			if(isset($overlay->lootTables[$index])){
+				$lootTables[$key] = $overlay->lootTables[$index];
+			}
+		}
+
+		return new self($sx, $sy, $sz, $blocks, $tiles, $this->jigsaws, $this->markers, $tileItems, $lootTables);
+	}
+
+	/** Whether this template contains no solid blocks (pure air anchor plates). */
+	public function isAllAir() : bool{
+		foreach($this->blocks as $id){
+			if($id !== Block::EMPTY_STATE_ID){
+				return false;
+			}
+		}
+		return true;
+	}
+
 	/**
 	 * Several templates combined into one. Later parts overwrite earlier ones.
 	 *
