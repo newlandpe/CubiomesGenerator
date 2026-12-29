@@ -14,6 +14,8 @@ use Newlandpe\CubiomesGenerator\structure\source\StructureSource;
 use Newlandpe\CubiomesGenerator\structure\template\StructureLibrary;
 use Newlandpe\CubiomesGenerator\tree\TreeLibrary;
 use Newlandpe\CubiomesGenerator\tree\TreePlacer;
+use Newlandpe\CubiomesGenerator\vegetation\VegetationLibrary;
+use Newlandpe\CubiomesGenerator\vegetation\VegetationPlacer;
 use pocketmine\block\Block;
 use pocketmine\world\ChunkManager;
 use pocketmine\world\format\Chunk;
@@ -37,6 +39,7 @@ abstract class AbstractCubiomesGenerator extends Generator{
 	private readonly StructureSource $source;
 	private readonly StructurePlacer $placer;
 	private readonly ?TreePlacer $treePlacer;
+	private readonly ?VegetationPlacer $vegetationPlacer;
 	private ?EndStructureSource $endSource = null;
 	private ?StructurePlanner $planner = null;
 	private ?StructureLibrary $library = null;
@@ -51,6 +54,9 @@ abstract class AbstractCubiomesGenerator extends Generator{
 		$this->placer = new StructurePlacer($this->native, $dimension);
 		$this->treePlacer = ($dimension === \Cubiomes\DIM_OVERWORLD && TreeLibrary::get() !== null)
 			? new TreePlacer($this->native, $seed, Dimension::minY($dimension), Dimension::maxY($dimension))
+			: null;
+		$this->vegetationPlacer = VegetationLibrary::get() !== null
+			? new VegetationPlacer($this->native, $seed, $dimension, Dimension::minY($dimension), Dimension::maxY($dimension))
 			: null;
 	}
 
@@ -76,8 +82,9 @@ abstract class AbstractCubiomesGenerator extends Generator{
 		if($chunk === null){
 			return;
 		}
-		//trees run first so structures always clear and overwrite them cleanly
+		//trees and vegetation run first so structures always clear and overwrite them cleanly
 		$this->treePlacer?->populate($chunk, $chunkX, $chunkZ);
+		$this->vegetationPlacer?->populate($chunk, $chunkX, $chunkZ);
 		$pieces = $this->structurePieces($chunkX, $chunkZ);
 		if($pieces !== []){
 			$this->placer->place($chunk, $chunkX, $chunkZ, $pieces);

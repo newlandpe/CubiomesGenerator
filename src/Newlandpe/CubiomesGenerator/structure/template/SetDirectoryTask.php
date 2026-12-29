@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Newlandpe\CubiomesGenerator\structure\template;
 
 use Newlandpe\CubiomesGenerator\tree\TreeLibrary;
+use Newlandpe\CubiomesGenerator\vegetation\VegetationLibrary;
 use pocketmine\scheduler\AsyncTask;
 
 /** Tells a worker thread where the structure templates, Java datapack, and Java configured_feature trees are. */
@@ -22,6 +23,7 @@ final class SetDirectoryTask extends AsyncTask{
 		}
 		if($this->treeDirectory !== null){
 			TreeLibrary::setDirectory($this->treeDirectory);
+			VegetationLibrary::setDirectory($this->treeDirectory);
 		}
 	}
 }

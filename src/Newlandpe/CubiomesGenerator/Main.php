@@ -14,6 +14,7 @@ use Newlandpe\CubiomesGenerator\listener\LocateCommandPacketListener;
 use Newlandpe\CubiomesGenerator\structure\template\SetDirectoryTask;
 use Newlandpe\CubiomesGenerator\structure\template\StructureLibrary;
 use Newlandpe\CubiomesGenerator\tree\TreeLibrary;
+use Newlandpe\CubiomesGenerator\vegetation\VegetationLibrary;
 use pocketmine\math\Vector3;
 use pocketmine\plugin\PluginBase;
 use pocketmine\world\World;
@@ -76,10 +77,11 @@ final class Main extends PluginBase{
 		}
 
 		if($configuredFeatures === null){
-			$this->getLogger()->notice("No Java configured_feature trees in $datapackDir: Overworld trees are disabled. " .
+			$this->getLogger()->notice("No Java configured_feature files in $datapackDir: Overworld trees and vegetation are disabled. " .
 				"See README for instructions to provide a Java Edition datapack.");
 		}else{
 			TreeLibrary::setDirectory($configuredFeatures);
+			VegetationLibrary::setDirectory($configuredFeatures);
 		}
 
 		if($effectiveStructures !== null || $configuredFeatures !== null){

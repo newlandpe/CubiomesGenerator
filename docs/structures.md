@@ -64,4 +64,4 @@ php /path/to/ext-cubiomes/bin/fetch-structures.php \
   --out=/path/to/PocketMine-MP/plugin_data/CubiomesGenerator
 ```
 
-Restart the server after installing assets. Overworld trees are generated from the Java Edition datapack (`datapack/data/minecraft/worldgen/configured_feature/`).
+Restart the server after installing assets. Overworld trees and Overworld/Nether/End vegetation are generated from the Java Edition datapack (`datapack/data/minecraft/worldgen/configured_feature/`).
