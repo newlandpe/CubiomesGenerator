@@ -2829,4 +2829,129 @@ if(StructureLibrary::get() !== null){
 	check($vOverlaps === [], "village at (4096, 5712) has no overlapping rigid buildings" . ($vOverlaps !== [] ? " (" . implode("; ", $vOverlaps) . ")" : ""));
 }
 
+echo "-- Structure stair facings & directional block rotations\n";
+$rotReg = RuntimeBlockStateRegistry::getInstance();
+
+// BlockRotator: GlowLichen (MultiAnyFacing inherited via SimpleMultiAnyFacing)
+$lichen = VanillaBlocks::GLOW_LICHEN()->setFaces([Facing::NORTH]);
+$lichenRot = BlockRotator::rotate($lichen, 1);
+check($lichenRot instanceof \pocketmine\block\utils\MultiAnyFacing && array_values($lichenRot->getFaces()) === [Facing::EAST],
+	"GlowLichen rotates clockwise");
+$lichenMir = BlockRotator::mirror($lichen, false);
+check($lichenMir instanceof \pocketmine\block\utils\MultiAnyFacing && array_values($lichenMir->getFaces()) === [Facing::SOUTH],
+	"GlowLichen mirrors across Z axis");
+
+// BlockRotator: MobHead floor vs wall
+$floorSkull = VanillaBlocks::MOB_HEAD()->setFacing(Facing::UP)->setRotation(4);
+$floorSkullRot = BlockRotator::rotate($floorSkull, 1);
+check($floorSkullRot instanceof \pocketmine\block\MobHead && $floorSkullRot->getFacing() === Facing::UP && $floorSkullRot->getRotation() === 8,
+	"floor MobHead rotates rotation by 4");
+$floorSkullMir = BlockRotator::mirror($floorSkull, true);
+check($floorSkullMir instanceof \pocketmine\block\MobHead && $floorSkullMir->getFacing() === Facing::UP && $floorSkullMir->getRotation() === 12,
+	"floor MobHead mirrors rotation across X axis");
+$wallSkull = VanillaBlocks::MOB_HEAD()->setFacing(Facing::EAST)->setRotation(4);
+$wallSkullRot = BlockRotator::rotate($wallSkull, 1);
+check($wallSkullRot instanceof \pocketmine\block\MobHead && $wallSkullRot->getFacing() === Facing::SOUTH && $wallSkullRot->getRotation() === 4,
+	"wall MobHead rotates facing without altering rotation");
+
+// BlockStateApplier: single_wall bell and cocoa facing inversion
+$wallBell = JavaBlockTranslator::translate("minecraft:bell", ["attachment" => "single_wall", "facing" => "east"]);
+check($wallBell instanceof \pocketmine\block\Bell && $wallBell->getFacing() === Facing::WEST,
+	"single_wall bell facing east maps to PocketMine WEST");
+$cocoaPod = JavaBlockTranslator::translate("minecraft:cocoa", ["facing" => "north", "age" => "1"]);
+check($cocoaPod instanceof \pocketmine\block\CocoaBlock && $cocoaPod->getFacing() === Facing::SOUTH,
+	"cocoa facing north maps to PocketMine SOUTH");
+
+// JungleTempleBuilder stair directions
+$jtNative = new \Cubiomes\WorldGenerator(913997947, \Newlandpe\CubiomesGenerator\generator\BlockStateMap::create(), \Cubiomes\MC_1_21, \Cubiomes\DIM_OVERWORLD);
+$jtBuilder = new \Newlandpe\CubiomesGenerator\structure\builder\JungleTempleBuilder($jtNative);
+$jtLoc = \Newlandpe\CubiomesGenerator\locate\StructureLocator::locate($jtNative, 913997947, \Cubiomes\DIM_OVERWORLD, "jungle_temple", 0, 0, 12800);
+$jtPieces = $jtLoc !== null
+	? $jtBuilder->build(new \Newlandpe\CubiomesGenerator\structure\StructureRequest("jungle_temple", $jtLoc->x, $jtLoc->z), new \pocketmine\utils\Random(123))
+	: [];
+check($jtPieces !== [], "found a JungleTemple to verify stair facings");
+if($jtPieces !== []){
+	$jtTpl = $jtPieces[0]->template;
+	$jtStairFacing = static function(int $lx, int $ly, int $lz) use ($jtTpl, $rotReg) : ?int{
+		$sid = $jtTpl->blocks[$jtTpl->index($lx, $ly, $lz)] ?? null;
+		$blk = $sid !== null ? $rotReg->fromStateId($sid) : null;
+		return $blk instanceof Stair ? $blk->getFacing() : null;
+	};
+	check($jtStairFacing(5, 4, 0) === Facing::SOUTH && $jtStairFacing(6, 4, 0) === Facing::SOUTH,
+		"JungleTemple entrance stairs face SOUTH");
+	$tierOk = true;
+	for($i = 0; $i < 4; ++$i){
+		if($jtStairFacing(9, 5 + $i, 4 + $i) !== Facing::SOUTH || $jtStairFacing(10, 5 + $i, 4 + $i) !== Facing::SOUTH){
+			$tierOk = false;
+		}
+	}
+	check($tierOk, "JungleTemple 2nd-tier interior stairs face SOUTH");
+	$baseOk = true;
+	for($i = 0; $i < 4; ++$i){
+		if($jtStairFacing(1 + $i, 4 - $i, 11) !== Facing::WEST){
+			$baseOk = false;
+		}
+	}
+	check($baseOk, "JungleTemple basement interior stairs face WEST");
+}
+
+// StrongholdBuilder SH_FIVE_CROSSING gallery stairs face toward the upper gallery
+$shBuilder = new \Newlandpe\CubiomesGenerator\structure\builder\StrongholdBuilder($jtNative);
+$shFound = false;
+$shGalleryOk = true;
+$shGalleryChecked = 0;
+foreach($jtNative->getStrongholds(3) as $shPos){
+	$rawSh = $jtNative->getStructurePieces("stronghold", $shPos["x"], $shPos["z"], 160);
+	$builtSh = $shBuilder->build(new \Newlandpe\CubiomesGenerator\structure\StructureRequest("stronghold", $shPos["x"], $shPos["z"]), new \pocketmine\utils\Random(42));
+	foreach($rawSh as $rp){
+		if($rp["type"] !== 7){
+			continue;
+		}
+		$bx0 = min($rp["bb0x"], $rp["bb1x"]);
+		$by0 = min($rp["bb0y"], $rp["bb1y"]) - 54;
+		$bz0 = min($rp["bb0z"], $rp["bb1z"]);
+		foreach($builtSh as $bp){
+			if($bp->x !== $bx0 || $bp->y !== $by0 || $bp->z !== $bz0){
+				continue;
+			}
+			$shFound = true;
+			$t = $bp->template;
+			foreach($t->blocks as $idx => $sid){
+				$blk = $rotReg->fromStateId($sid);
+				if(!$blk instanceof Stair){
+					continue;
+				}
+				[$lx, $ly, $lz] = $t->position($idx);
+				if($ly === 3){
+					[$dx, , $dz] = Facing::OFFSET[$blk->getFacing()];
+					$nx = $lx + $dx;
+					$nz = $lz + $dz;
+					$nextSid = ($nx >= 0 && $nx < $t->sizeX && $nz >= 0 && $nz < $t->sizeZ) ? ($t->blocks[$t->index($nx, 4, $nz)] ?? null) : null;
+					$nextBlk = $nextSid !== null ? $rotReg->fromStateId($nextSid) : null;
+					if(!$nextBlk instanceof Stair){
+						$shGalleryOk = false;
+					}
+					++$shGalleryChecked;
+				}elseif($ly === 4){
+					[$dx, , $dz] = Facing::OFFSET[$blk->getFacing()];
+					$nx = $lx + $dx;
+					$nz = $lz + $dz;
+					$nextSid = ($nx >= 0 && $nx < $t->sizeX && $nz >= 0 && $nz < $t->sizeZ) ? ($t->blocks[$t->index($nx, 4, $nz)] ?? null) : null;
+					$nextBlk = $nextSid !== null ? $rotReg->fromStateId($nextSid) : null;
+					if($nextBlk === null || !$nextBlk->isSolid()){
+						$shGalleryOk = false;
+					}
+					++$shGalleryChecked;
+				}
+			}
+			break 2;
+		}
+	}
+	if($shFound){
+		break;
+	}
+}
+check($shFound && $shGalleryChecked === 4 && $shGalleryOk,
+	"Stronghold SH_FIVE_CROSSING gallery stairs face upward toward gallery (checked=$shGalleryChecked)");
+
 finish();
