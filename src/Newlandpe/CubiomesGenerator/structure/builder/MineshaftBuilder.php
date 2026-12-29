@@ -108,9 +108,7 @@ final class MineshaftBuilder extends ProceduralStructureBuilder{
 				}
 				foreach([[0, 0], [$sx - 1, 0], [0, $sz - 1], [$sx - 1, $sz - 1]] as [$px, $pz]){
 					$c->set($px, 0, $pz, $log);
-					if($ty > 1){
-						$c->fill($px, 1, $pz, $px, $ty - 1, $pz, $planks);
-					}
+					$c->fill($px, 1, $pz, $px, $ty - 1, $pz, $planks);
 				}
 				if($sx >= 3 && $sz >= 3){
 					$torchLevels = $sy >= 7 ? [2, 6] : [2];
@@ -177,7 +175,7 @@ final class MineshaftBuilder extends ProceduralStructureBuilder{
 							}
 							// Vanilla beam-corner cobwebs along outer walls (never blocking center beam clearance)
 							foreach([$lx - 1, $lx + 1] as $wx){
-								if($wx >= 0 && $wx < $sx){
+								if($wx < $sx){
 									if($random->nextBoundedInt(5) < 2 && $c->get($wx, 2, 0) === $air){
 										$c->set($wx, 2, 0, $cobweb);
 									}
@@ -209,7 +207,7 @@ final class MineshaftBuilder extends ProceduralStructureBuilder{
 								$c->set($midX, $beamY, $lz + 1, $torchSouth);
 							}
 							foreach([$lz - 1, $lz + 1] as $wz){
-								if($wz >= 0 && $wz < $sz){
+								if($wz < $sz){
 									if($random->nextBoundedInt(5) < 2 && $c->get(0, 2, $wz) === $air){
 										$c->set(0, 2, $wz, $cobweb);
 									}
