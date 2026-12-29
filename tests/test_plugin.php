@@ -35,6 +35,8 @@ use Newlandpe\CubiomesGenerator\tree\JavaTreeGenerator;
 use Newlandpe\CubiomesGenerator\tree\JavaTreeLoader;
 use Newlandpe\CubiomesGenerator\tree\TreeLibrary;
 use Newlandpe\CubiomesGenerator\tree\TreePlacer;
+use Newlandpe\CubiomesGenerator\vegetation\JavaVegetationLoader;
+use Newlandpe\CubiomesGenerator\vegetation\VegetationLibrary;
 use pocketmine\block\Block;
 use pocketmine\block\Rail;
 use pocketmine\block\RuntimeBlockStateRegistry;
@@ -738,6 +740,215 @@ if($cfDir !== null){
 		check($jFwd === $jRev, "Java datapack jungle trees do not depend on chunk order");
 		check($jMega > 0, "Java datapack jungle generates 2x2 mega jungle logs ($jMega found, terrain-only had $cMega)");
 	}
+}
+
+echo "-- Java datapack vegetation\n";
+$ppTest = JavaBlockTranslator::translate("minecraft:pink_petals", ["facing" => "east", "flower_amount" => "4"]);
+check($ppTest instanceof pocketmine\block\PinkPetals && $ppTest->getCount() === 4, "BlockStateApplier applies flower_amount=4 on PinkPetals");
+
+if($cfDir !== null){
+	$vegNames = [
+		"flower_plain", "flower_default", "flower_flower_forest", "flower_meadow", "flower_swamp", "flower_cherry",
+		"forest_flowers", "patch_grass", "patch_grass_jungle", "patch_tall_grass", "patch_large_fern",
+		"patch_sunflower", "patch_sugar_cane", "patch_cactus", "patch_dead_bush", "patch_pumpkin",
+		"patch_melon", "patch_berry_bush", "patch_waterlily", "patch_brown_mushroom", "patch_red_mushroom",
+		"bamboo_no_podzol", "bamboo_some_podzol", "huge_brown_mushroom", "huge_red_mushroom",
+		"crimson_fungus", "warped_fungus", "crimson_forest_vegetation", "warped_forest_vegetation",
+		"nether_sprouts", "chorus_plant",
+	];
+	$vegOk = 0;
+	$vegBad = [];
+	foreach($vegNames as $vn){
+		$vf = JavaVegetationLoader::loadFile("$cfDir/$vn.json", $vn);
+		if($vf !== null){
+			++$vegOk;
+		}else{
+			$vegBad[] = $vn;
+		}
+	}
+	check($vegBad === [], "JavaVegetationLoader parsed $vegOk/" . count($vegNames) . " vegetation features" . ($vegBad !== [] ? " (bad: " . implode(",", $vegBad) . ")" : ""));
+
+	$vegNative = new \Cubiomes\WorldGenerator(913997947, blockMap(), \Cubiomes\MC_1_21, \Cubiomes\DIM_OVERWORLD);
+	VegetationLibrary::setDirectory($cfDir);
+	TreeLibrary::setDirectory(null);
+	$owVegGen = new CubiomesWorldGenerator(913997947, "");
+	$vReg = RuntimeBlockStateRegistry::getInstance();
+
+	$scanBiome = static function(string $biome, int $radiusChunks = 1) use ($vegNative, $owVegGen, $vReg) : array{
+		$loc = \Newlandpe\CubiomesGenerator\locate\BiomeLocator::locate($vegNative, \Cubiomes\DIM_OVERWORLD, $biome, 0, 0);
+		if($loc === null){
+			return [];
+		}
+		$cx0 = $loc->x >> 4;
+		$cz0 = $loc->z >> 4;
+		$w = new pocketmine\world\SimpleChunkManager(-64, 320);
+		$counts = [];
+		$badDouble = 0;
+		for($dx = -$radiusChunks; $dx <= $radiusChunks; ++$dx){
+			for($dz = -$radiusChunks; $dz <= $radiusChunks; ++$dz){
+				$owVegGen->generateChunk($w, $cx0 + $dx, $cz0 + $dz);
+				$owVegGen->populateChunk($w, $cx0 + $dx, $cz0 + $dz);
+			}
+		}
+		for($dx = -$radiusChunks; $dx <= $radiusChunks; ++$dx){
+			for($dz = -$radiusChunks; $dz <= $radiusChunks; ++$dz){
+				$c = $w->getChunk($cx0 + $dx, $cz0 + $dz);
+				for($x = 0; $x < 16; ++$x){
+					for($z = 0; $z < 16; ++$z){
+						for($y = 55; $y < 180; ++$y){
+							$sid = $c->getBlockStateId($x, $y, $z);
+							if($sid === Block::EMPTY_STATE_ID){
+								continue;
+							}
+							$blk = $vReg->fromStateId($sid);
+							$name = $blk->getName();
+							$counts[$name] = ($counts[$name] ?? 0) + 1;
+							if($blk instanceof pocketmine\block\DoublePlant && !$blk->isTop()){
+								$above = $vReg->fromStateId($c->getBlockStateId($x, $y + 1, $z));
+								if(!($above instanceof pocketmine\block\DoublePlant && $above->isTop())){
+									++$badDouble;
+								}
+							}
+						}
+					}
+				}
+			}
+		}
+		return ["counts" => $counts, "badDouble" => $badDouble];
+	};
+
+	// Flower forest: multiple distinct flower types and intact DoublePlant halves
+	$ff = $scanBiome("flower_forest", 1);
+	$ffFlowers = 0;
+	foreach($ff["counts"] ?? [] as $bn => $cnt){
+		if(preg_match('/(Poppy|Dandelion|Allium|Azure Bluet|Tulip|Oxeye Daisy|Cornflower|Lily of the Valley|Lilac|Rose Bush|Peony)/', $bn) === 1){
+			++$ffFlowers;
+		}
+	}
+	check($ffFlowers >= 3 && ($ff["badDouble"] ?? 1) === 0, "flower_forest has $ffFlowers distinct flower types and " . ($ff["badDouble"] ?? -1) . " broken double plants");
+
+	// Cherry grove: PinkPetals
+	$cg = $scanBiome("cherry_grove", 1);
+	$cgPetals = $cg["counts"]["Pink Petals"] ?? 0;
+	check($cgPetals > 0, "cherry_grove generates Pink Petals ($cgPetals)");
+
+	// Bamboo jungle: Bamboo
+	$bj = $scanBiome("bamboo_jungle", 1);
+	$bjBamboo = $bj["counts"]["Bamboo"] ?? 0;
+	check($bjBamboo > 0, "bamboo_jungle generates Bamboo ($bjBamboo)");
+
+	// Dark forest / mushroom_fields: huge mushroom blocks
+	$df = $scanBiome("dark_forest", 2);
+	$hugeMush = ($df["counts"]["Red Mushroom Block"] ?? 0) + ($df["counts"]["Brown Mushroom Block"] ?? 0) + ($df["counts"]["Mushroom Stem"] ?? 0);
+	check($hugeMush > 0, "dark_forest generates huge mushrooms ($hugeMush blocks)");
+
+	// Desert: Cactus & Dead Bush
+	$ds = $scanBiome("desert", 2);
+	check(($ds["counts"]["Cactus"] ?? 0) > 0 && ($ds["counts"]["Dead Bush"] ?? 0) > 0,
+		"desert generates Cactus=" . ($ds["counts"]["Cactus"] ?? 0) . " Dead Bush=" . ($ds["counts"]["Dead Bush"] ?? 0));
+
+	// Swamp: Blue Orchid & Lily Pad
+	$sw = $scanBiome("swamp", 1);
+	check(($sw["counts"]["Blue Orchid"] ?? 0) > 0 && ($sw["counts"]["Lily Pad"] ?? 0) > 0,
+		"swamp generates Blue Orchid=" . ($sw["counts"]["Blue Orchid"] ?? 0) . " Lily Pad=" . ($sw["counts"]["Lily Pad"] ?? 0));
+
+	// Nether: Crimson/Warped roots & huge fungi
+	$nVegNative = new \Cubiomes\WorldGenerator(913997947, blockMap(), \Cubiomes\MC_1_21, \Cubiomes\DIM_NETHER);
+	$nVegGen = new CubiomesNetherGenerator(913997947, "");
+	$nLoc = \Newlandpe\CubiomesGenerator\locate\BiomeLocator::locate($nVegNative, \Cubiomes\DIM_NETHER, "crimson_forest", 0, 0);
+	$nRoots = $nWart = 0;
+	if($nLoc !== null){
+		$nw = new pocketmine\world\SimpleChunkManager(0, 128);
+		for($dx = -1; $dx <= 1; ++$dx){
+			for($dz = -1; $dz <= 1; ++$dz){
+				$nVegGen->generateChunk($nw, ($nLoc->x >> 4) + $dx, ($nLoc->z >> 4) + $dz);
+				$nVegGen->populateChunk($nw, ($nLoc->x >> 4) + $dx, ($nLoc->z >> 4) + $dz);
+				$nc = $nw->getChunk(($nLoc->x >> 4) + $dx, ($nLoc->z >> 4) + $dz);
+				for($x = 0; $x < 16; ++$x){
+					for($z = 0; $z < 16; ++$z){
+						for($y = 32; $y < 118; ++$y){
+							$tid = $vReg->fromStateId($nc->getBlockStateId($x, $y, $z))->getTypeId();
+							if($tid === VanillaBlocks::CRIMSON_ROOTS()->getTypeId() || $tid === VanillaBlocks::CRIMSON_FUNGUS()->getTypeId()) ++$nRoots;
+							if($tid === VanillaBlocks::NETHER_WART_BLOCK()->getTypeId() || $tid === VanillaBlocks::CRIMSON_STEM()->getTypeId()) ++$nWart;
+						}
+					}
+				}
+			}
+		}
+	}
+	check($nRoots > 0 && $nWart > 0, "crimson_forest generates roots/fungi=$nRoots hugeFungus=$nWart");
+
+	// End: Chorus Plant in end_highlands
+	$eVegNative = new \Cubiomes\WorldGenerator(913997947, blockMap(), \Cubiomes\MC_1_21, \Cubiomes\DIM_END);
+	$eVegGen = new CubiomesEndGenerator(913997947, "");
+	$eLoc = \Newlandpe\CubiomesGenerator\locate\BiomeLocator::locate($eVegNative, \Cubiomes\DIM_END, "end_highlands", 0, 0);
+	$chorusBlocks = 0;
+	if($eLoc !== null){
+		$ew = new pocketmine\world\SimpleChunkManager(0, 128);
+		for($dx = -2; $dx <= 2; ++$dx){
+			for($dz = -2; $dz <= 2; ++$dz){
+				$eVegGen->generateChunk($ew, ($eLoc->x >> 4) + $dx, ($eLoc->z >> 4) + $dz);
+				$eVegGen->populateChunk($ew, ($eLoc->x >> 4) + $dx, ($eLoc->z >> 4) + $dz);
+				$ec = $ew->getChunk(($eLoc->x >> 4) + $dx, ($eLoc->z >> 4) + $dz);
+				for($x = 0; $x < 16; ++$x){
+					for($z = 0; $z < 16; ++$z){
+						for($y = 50; $y < 110; ++$y){
+							$tid = $vReg->fromStateId($ec->getBlockStateId($x, $y, $z))->getTypeId();
+							if($tid === VanillaBlocks::CHORUS_PLANT()->getTypeId() || $tid === VanillaBlocks::CHORUS_FLOWER()->getTypeId()) ++$chorusBlocks;
+						}
+					}
+				}
+			}
+		}
+	}
+	check($chorusBlocks > 0, "end_highlands generates chorus blocks ($chorusBlocks)");
+
+	// Chunk-order determinism with both TreeLibrary + VegetationLibrary active + benchmark
+	$plLoc = \Newlandpe\CubiomesGenerator\locate\BiomeLocator::locate($vegNative, \Cubiomes\DIM_OVERWORLD, "plains", 0, 0);
+	if($plLoc !== null){
+		$pCoords = [];
+		for($dx = -2; $dx <= 2; ++$dx){
+			for($dz = -2; $dz <= 2; ++$dz){
+				$pCoords[] = [($plLoc->x >> 4) + $dx, ($plLoc->z >> 4) + $dz];
+			}
+		}
+		$runPlains = static function(array $coords, bool $withVeg) use ($cfDir) : array{
+			TreeLibrary::setDirectory($withVeg ? $cfDir : null);
+			VegetationLibrary::setDirectory($withVeg ? $cfDir : null);
+			$g = new CubiomesWorldGenerator(913997947, "");
+			$w = new pocketmine\world\SimpleChunkManager(-64, 320);
+			$t0 = hrtime(true);
+			foreach($coords as [$cx, $cz]){
+				$g->generateChunk($w, $cx, $cz);
+				$g->populateChunk($w, $cx, $cz);
+			}
+			$ms = (hrtime(true) - $t0) / 1e6;
+			$h = [];
+			foreach($coords as [$cx, $cz]){
+				$c = $w->getChunk($cx, $cz);
+				$buf = "";
+				for($x = 0; $x < 16; ++$x){
+					for($z = 0; $z < 16; ++$z){
+						for($y = 55; $y < 140; ++$y){
+							$buf .= $c->getBlockStateId($x, $y, $z) . ",";
+						}
+					}
+				}
+				$h["$cx:$cz"] = hash("xxh64", $buf);
+			}
+			ksort($h);
+			return [$h, $ms];
+		};
+		[, $tOnlyMs] = $runPlains($pCoords, false);
+		[$vFwd, $vMs] = $runPlains($pCoords, true);
+		[$vRev] = $runPlains(array_reverse($pCoords), true);
+		echo sprintf("  info plains benchmark (%d chunks): terrain=%.2f ms/chunk, trees+veg=%.2f ms/chunk\n",
+			count($pCoords), $tOnlyMs / count($pCoords), $vMs / count($pCoords));
+		check($vFwd === $vRev, "Java datapack trees+vegetation do not depend on chunk order");
+	}
+
+	TreeLibrary::setDirectory(null);
+	VegetationLibrary::setDirectory(null);
 }
 
 echo "-- PlacedPiece::KEEP_AIR\n";
