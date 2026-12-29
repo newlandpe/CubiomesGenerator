@@ -8,21 +8,16 @@ use Newlandpe\CubiomesGenerator\block\JavaBlockTranslator;
 use Newlandpe\CubiomesGenerator\structure\jigsaw\Jigsaw;
 use pocketmine\block\Block;
 use pocketmine\block\BrewingStand;
-use pocketmine\block\RuntimeBlockStateRegistry;
 use pocketmine\block\VanillaBlocks;
 use pocketmine\item\Item;
 use pocketmine\item\StringToItemParser;
 use pocketmine\math\Facing;
 use pocketmine\nbt\BigEndianNbtSerializer;
-use pocketmine\nbt\LittleEndianNbtSerializer;
-use pocketmine\nbt\tag\ByteArrayTag;
 use pocketmine\nbt\tag\ByteTag;
 use pocketmine\nbt\tag\CompoundTag;
-use pocketmine\nbt\tag\IntArrayTag;
 use pocketmine\nbt\tag\IntTag;
 use pocketmine\nbt\tag\ListTag;
 use pocketmine\nbt\tag\StringTag;
-use pocketmine\world\format\io\GlobalBlockStateHandlers;
 use function count;
 use function explode;
 use function file_get_contents;
@@ -36,8 +31,7 @@ use function substr;
 use function zlib_decode;
 
 /**
- * Reads .mcstructure (Bedrock, little-endian, format_version 1 and 2) and
- * .nbt (Java structure format, big-endian, usually gzipped) templates.
+ * Reads .nbt (Java structure format, big-endian, usually gzipped) templates.
  */
 final class TemplateLoader{
 
@@ -53,7 +47,7 @@ final class TemplateLoader{
 			throw new TemplateException("Cannot read $path");
 		}
 		try{
-			return str_ends_with($path, ".mcstructure") ? self::parseBedrock($data) : self::parseJava($data);
+			return self::parseJava($data);
 		}catch(TemplateException $e){
 			throw $e;
 		}catch(\Exception $e){
@@ -94,9 +88,6 @@ final class TemplateLoader{
 	/** The "LootTable" tag of a container, without namespace, e.g. "chests/village/village_mason". */
 	private static function parseLootTable(CompoundTag $nbt) : ?string{
 		$table = str_replace("minecraft:", "", $nbt->getString("LootTable", ""));
-		if(str_starts_with($table, "loot_tables/")){
-			$table = substr($table, 12);
-		}
 		if(str_ends_with($table, ".json")){
 			$table = substr($table, 0, -5);
 		}
@@ -104,7 +95,7 @@ final class TemplateLoader{
 	}
 
 	/** @return array<int, Item> */
-	private static function parseTileItems(CompoundTag $nbt, Block $block, bool $javaSlots) : array{
+	private static function parseTileItems(CompoundTag $nbt, Block $block) : array{
 		$list = $nbt->getListTag("Items");
 		if($list === null){
 			return [];
@@ -127,7 +118,7 @@ final class TemplateLoader{
 			}else{
 				$count = 1;
 			}
-			$rawId = $javaSlots ? $entry->getString("id", "") : $entry->getString("Name", "");
+			$rawId = $entry->getString("id", "");
 			if($rawId === ""){
 				continue;
 			}
@@ -150,7 +141,7 @@ final class TemplateLoader{
 				continue;
 			}
 			$item->setCount(max(1, min($count, $item->getMaxStackSize())));
-			if($javaSlots && $block instanceof BrewingStand){
+			if($block instanceof BrewingStand){
 				$slot = match($slot){
 					0 => 1, // SLOT_BOTTLE_LEFT
 					1 => 2, // SLOT_BOTTLE_MIDDLE
@@ -164,126 +155,6 @@ final class TemplateLoader{
 			}
 		}
 		return $items;
-	}
-
-	/** @throws \Exception */
-	public static function parseBedrock(string $data) : StructureTemplate{
-		$serializer = new LittleEndianNbtSerializer();
-		$offset = 0;
-		$root = $serializer->read($data, $offset, self::MAX_DEPTH)->mustGetCompoundTag();
-
-		$version = $root->getInt("format_version");
-		if($version !== 1 && $version !== 2){
-			throw new TemplateException("Unsupported .mcstructure format_version $version");
-		}
-		[$sx, $sy, $sz] = self::size(self::list($root, "size"));
-		$volume = $sx * $sy * $sz;
-
-		$structure = $root->getTag("structure");
-		if($structure instanceof ByteArrayTag){
-			//format 2 may store the whole compound zlib-compressed
-			if($version !== 2 || $root->getByte("structure_compression_type", 0) !== 1){
-				throw new TemplateException("Unsupported structure compression");
-			}
-			$offset = 0;
-			$structure = $serializer->read(self::inflate($structure->getValue()), $offset, self::MAX_DEPTH)->mustGetCompoundTag();
-		}
-		if(!$structure instanceof CompoundTag){
-			throw new TemplateException("Missing structure");
-		}
-
-		$layers = [];
-		foreach(self::list($structure, "block_indices") as $layer){
-			if($layer instanceof IntArrayTag){
-				$layers[] = $layer->getValue();
-			}elseif($layer instanceof ListTag){
-				$values = [];
-				foreach($layer as $entry){
-					$values[] = (int) $entry->getValue();
-				}
-				$layers[] = $values;
-			}else{
-				throw new TemplateException("Invalid block_indices");
-			}
-		}
-		if($layers === [] || count($layers[0]) !== $volume){
-			throw new TemplateException("block_indices does not match the size");
-		}
-
-		$palette = self::compound(self::compound($structure, "palette"), "default");
-		$upgrader = GlobalBlockStateHandlers::getUpgrader();
-		$deserializer = GlobalBlockStateHandlers::getDeserializer();
-		$ids = [];
-		$jigsawEntries = [];
-		foreach(self::list($palette, "block_palette") as $i => $entry){
-			if(!$entry instanceof CompoundTag){
-				throw new TemplateException("Invalid block_palette");
-			}
-			$name = $entry->getString("name");
-			if($name === "minecraft:jigsaw"){
-				$jigsawEntries[$i] = self::compound($entry, "states");
-				$ids[$i] = null;
-			}elseif($name === "minecraft:structure_void"){
-				$ids[$i] = null;
-			}elseif($name === "minecraft:structure_block"){
-				$ids[$i] = Block::EMPTY_STATE_ID;
-			}else{
-				try{
-					$ids[$i] = $deserializer->deserialize($upgrader->upgradeBlockStateNbt($entry));
-				}catch(\Exception){
-					$ids[$i] = null; //a block this server does not implement
-				}
-			}
-		}
-
-		$extra = $palette->getCompoundTag("block_position_data");
-		$registry = RuntimeBlockStateRegistry::getInstance();
-		$blocks = $tiles = $jigsaws = $tileItems = $lootTables = [];
-		foreach($layers[0] as $index => $paletteIndex){
-			//ZYX order, which is exactly StructureTemplate::index()
-			if(isset($jigsawEntries[$paletteIndex])){
-				$entity = $extra?->getCompoundTag((string) $index)?->getCompoundTag("block_entity_data");
-				if($entity === null){
-					continue;
-				}
-				$x = intdiv($index, $sy * $sz);
-				$y = intdiv($index, $sz) % $sy;
-				$z = $index % $sz;
-				$states = $jigsawEntries[$paletteIndex];
-				$front = match($states->getInt("facing_direction", 2)){
-					0 => Facing::DOWN, 1 => Facing::UP, 3 => Facing::SOUTH, 4 => Facing::WEST, 5 => Facing::EAST,
-					default => Facing::NORTH,
-				};
-				$jigsaws[] = new Jigsaw($x, $y, $z, $front, $entity->getString("name", ""),
-					$entity->getString("target", ""), $entity->getString("target_pool", ""));
-				$final = JavaBlockTranslator::fromString($entity->getString("final_state", "minecraft:air"));
-				if($final !== null){
-					$blocks[$index] = $final->getStateId();
-				}
-				continue;
-			}
-			$id = $ids[$paletteIndex] ?? null;
-			if($id === null){
-				continue; //-1 (void), or nothing we can place
-			}
-			$blocks[$index] = $id;
-			$block = $registry->fromStateId($id);
-			if(self::hasTile($block)){
-				$tiles[$index] = $block;
-				$entity = $extra?->getCompoundTag((string) $index)?->getCompoundTag("block_entity_data");
-				if($entity !== null){
-					$table = self::parseLootTable($entity);
-					if($table !== null){
-						$lootTables[$index] = $table;
-					}
-					$parsed = self::parseTileItems($entity, $block, false);
-					if($parsed !== []){
-						$tileItems[$index] = $parsed;
-					}
-				}
-			}
-		}
-		return new StructureTemplate($sx, $sy, $sz, $blocks, $tiles, $jigsaws, [], $tileItems, $lootTables);
 	}
 
 	/** @throws \Exception */
@@ -381,7 +252,7 @@ final class TemplateLoader{
 					if($table !== null){
 						$lootTables[$index] = $table;
 					}
-					$parsed = self::parseTileItems($nbt, $block, true);
+					$parsed = self::parseTileItems($nbt, $block);
 					if($parsed !== []){
 						$tileItems[$index] = $parsed;
 					}

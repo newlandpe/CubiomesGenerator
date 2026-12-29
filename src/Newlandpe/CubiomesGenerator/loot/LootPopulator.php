@@ -17,7 +17,7 @@ use function range;
 final class LootPopulator{
 
 	/**
-	 * Generates items from the configured Java 1.21 or legacy Bedrock datapack loot table JSON.
+	 * Generates items from the configured Java 1.21 datapack loot table JSON.
 	 *
 	 * @return list<Item>
 	 */

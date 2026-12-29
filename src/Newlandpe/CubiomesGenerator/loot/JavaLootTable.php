@@ -31,8 +31,8 @@ use function str_starts_with;
 use function substr;
 
 /**
- * Evaluates both vanilla Java Edition 1.21 (data/minecraft/loot_table/*.json)
- * and legacy Bedrock (loot_tables/*.json) loot table JSON files.
+ * Evaluates vanilla Java Edition 1.21 (data/minecraft/loot_table/*.json)
+ * loot table JSON files.
  */
 final class JavaLootTable{
 
@@ -143,7 +143,6 @@ final class JavaLootTable{
 		}
 		$name = self::stripNamespace($rawName);
 		$count = 1;
-		$meta = 0;
 		$potionId = null;
 		$damageFraction = null;
 		/** @var list<array<mixed>> $enchantFns */
@@ -160,9 +159,6 @@ final class JavaLootTable{
 					case "set_count":
 						$val = self::evalCount($fn["count"] ?? 1, $random);
 						$count = ($fn["add"] ?? false) === true ? $count + $val : $val;
-						break;
-					case "set_data":
-						$meta = self::evalCount($fn["data"] ?? 0, $random);
 						break;
 					case "set_potion":
 						if(is_string($fn["id"] ?? null) && $fn["id"] !== ""){
@@ -201,13 +197,6 @@ final class JavaLootTable{
 			$item = $parser->parse("{$aliased}_{$name}")
 				?? $parser->parse("{$base}_{$name}")
 				?? $parser->parse($name);
-		}elseif($meta !== 0){
-			try{
-				$data = GlobalItemDataHandlers::getUpgrader()->upgradeItemTypeDataString($rawName, $meta, 1, null);
-				$item = GlobalItemDataHandlers::getDeserializer()->deserializeStack($data);
-			}catch(\Exception){
-				$item = $parser->parse($name);
-			}
 		}else{
 			$item = $parser->parse($name);
 			if($item === null){
