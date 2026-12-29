@@ -206,9 +206,14 @@ final class StructureLibrary{
 		}
 
 		if(str_starts_with($name, "mansion/")){
-			$add("woodland_mansion/" . substr($name, 8));
+			$rest = substr($name, 8);
+			$add("woodland_mansion/$rest");
+			if($rest === "carpet_south" || $rest === "carpet_west" || $rest === "indoors_wall" || $rest === "indoors_door"){
+				$add("woodland_mansion/{$rest}_1");
+			}
 		}elseif(str_starts_with($name, "woodland_mansion/")){
-			$add("mansion/" . substr($name, 17));
+			$rest = substr($name, 17);
+			$add("mansion/$rest");
 		}
 
 		if(str_starts_with($name, "pillageroutpost/")){

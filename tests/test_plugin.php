@@ -1042,6 +1042,200 @@ for($mcx = -40; $mcx <= 40; $mcx += 4){
 check($msHasDomeRoom && $msHasCrossingTorches && $msHasCobwebs && $msHasBeams && $msChestCount >= 1,
 	"MineshaftBuilder has dome=$msHasDomeRoom crossTorches=$msHasCrossingTorches cobwebs=$msHasCobwebs beams=$msHasBeams chests=$msChestCount");
 
+echo "-- Java datapack & AncientCity cavern\n";
+$tmpDp = sys_get_temp_dir() . "/cb_dp_test_" . bin2hex(random_bytes(4));
+$dpBase = "$tmpDp/data/minecraft";
+$dpDirs = [
+	"$dpBase/worldgen/structure",
+	"$dpBase/worldgen/template_pool/test",
+	"$dpBase/worldgen/processor_list",
+	"$dpBase/tags/block",
+	"$dpBase/structure/end_city",
+	"$dpBase/structure/woodland_mansion",
+	"$dpBase/structure/igloo",
+	"$dpBase/structure/fossil",
+	"$dpBase/structure/pillager_outpost",
+	"$dpBase/structure/underwater_ruin",
+];
+foreach($dpDirs as $d){
+	@mkdir($d, 0777, true);
+}
+try{
+	file_put_contents("$dpBase/worldgen/structure/ancient_city.json", json_encode([
+		"type" => "minecraft:jigsaw",
+		"terrain_adaptation" => "beard_box",
+	]));
+	file_put_contents("$dpBase/worldgen/template_pool/test/pool.json", json_encode([
+		"fallback" => "minecraft:test/end",
+		"elements" => [
+			["weight" => 3, "element" => [
+				"element_type" => "minecraft:single_pool_element",
+				"location" => "minecraft:test/room",
+				"projection" => "terrain_matching",
+				"processors" => "minecraft:test_proc",
+			]],
+			["weight" => 1, "element" => ["element_type" => "minecraft:empty_pool_element"]],
+		],
+	]));
+	file_put_contents("$dpBase/tags/block/inner.json", json_encode(["values" => ["minecraft:stone_bricks"]]));
+	file_put_contents("$dpBase/tags/block/outer.json", json_encode(["values" => ["#minecraft:inner", "minecraft:obsidian"]]));
+	file_put_contents("$dpBase/tags/block/protected.json", json_encode(["values" => ["minecraft:bedrock"]]));
+	file_put_contents("$dpBase/worldgen/processor_list/test_proc.json", json_encode([
+		"processors" => [
+			["processor_type" => "minecraft:protected_blocks", "value" => "#minecraft:protected"],
+			["processor_type" => "minecraft:block_rot", "integrity" => 0.0, "rottable_blocks" => "minecraft:dirt"],
+			["processor_type" => "minecraft:rule", "rules" => [
+				[
+					"input_predicate" => ["predicate_type" => "minecraft:block_match", "block" => "minecraft:deepslate_bricks"],
+					"location_predicate" => ["predicate_type" => "minecraft:always_true"],
+					"output_state" => ["Name" => "minecraft:cracked_deepslate_bricks"],
+				],
+				[
+					"input_predicate" => ["predicate_type" => "minecraft:random_block_match", "block" => "minecraft:deepslate_tiles", "probability" => 1.0],
+					"location_predicate" => ["predicate_type" => "minecraft:always_true"],
+					"output_state" => ["Name" => "minecraft:cracked_deepslate_tiles"],
+				],
+				[
+					"input_predicate" => ["predicate_type" => "minecraft:block_match", "block" => "minecraft:bedrock"],
+					"location_predicate" => ["predicate_type" => "minecraft:always_true"],
+					"output_state" => ["Name" => "minecraft:air"],
+				],
+			]],
+		],
+	]));
+
+	$dp = \Newlandpe\CubiomesGenerator\structure\datapack\JavaDatapack::discover("$dpBase/structure", $tmpDp);
+	check($dp !== null && $dp->terrainAdaptation("ancient_city") === "beard_box", "JavaDatapack loads terrain_adaptation");
+
+	$pool = $dp?->templatePool("minecraft:test/pool");
+	check(
+		$pool !== null
+		&& $pool->fallback === "test/end"
+		&& count($pool->elements) === 2
+		&& $pool->elements[0]->weight === 3
+		&& $pool->elements[0]->location === "test/room"
+		&& $pool->elements[0]->projection === "terrain_matching"
+		&& $pool->elements[0]->processors === "test_proc"
+		&& $pool->elements[1]->isEmpty,
+		"JavaDatapack parses TemplatePool weights, fallback, projection, processors, and empty element"
+	);
+
+	$tagResolver = new \Newlandpe\CubiomesGenerator\structure\datapack\BlockTagResolver("$dpBase/tags/block");
+	$resolvedTags = $tagResolver->resolve("#minecraft:outer");
+	check(isset($resolvedTags["stone_bricks"]) && isset($resolvedTags["obsidian"]), "BlockTagResolver resolves nested # tags");
+
+	$dsBricks = VanillaBlocks::DEEPSLATE_BRICKS()->getStateId();
+	$dsTiles = VanillaBlocks::DEEPSLATE_TILES()->getStateId();
+	$crackedBricks = VanillaBlocks::CRACKED_DEEPSLATE_BRICKS()->getStateId();
+	$crackedTiles = VanillaBlocks::CRACKED_DEEPSLATE_TILES()->getStateId();
+	$dirtId = VanillaBlocks::DIRT()->getStateId();
+	$bedrockId = VanillaBlocks::BEDROCK()->getStateId();
+	$procIn = new StructureTemplate(4, 1, 1, [
+		0 => $dsBricks,
+		1 => $dsTiles,
+		2 => $dirtId,
+		3 => $bedrockId,
+	]);
+	$procOut = $dp?->applyProcessors($procIn, "test_proc", new \pocketmine\utils\Random(1));
+	check(
+		$procOut !== null
+		&& ($procOut->blocks[0] ?? null) === $crackedBricks
+		&& ($procOut->blocks[1] ?? null) === $crackedTiles
+		&& !isset($procOut->blocks[2])
+		&& ($procOut->blocks[3] ?? null) === $bedrockId,
+		"StructureProcessor applies rule, block_rot, and protected_blocks"
+	);
+
+	// Minimal valid gzipped Java NBT template (1x1x1 stone block) for alias resolution tests
+	$nbtRoot = (new \pocketmine\nbt\tag\CompoundTag())
+		->setTag("size", new \pocketmine\nbt\tag\ListTag([
+			new \pocketmine\nbt\tag\IntTag(1),
+			new \pocketmine\nbt\tag\IntTag(1),
+			new \pocketmine\nbt\tag\IntTag(1),
+		]))
+		->setTag("palette", new \pocketmine\nbt\tag\ListTag([
+			(new \pocketmine\nbt\tag\CompoundTag())->setString("Name", "minecraft:stone"),
+		]))
+		->setTag("blocks", new \pocketmine\nbt\tag\ListTag([
+			(new \pocketmine\nbt\tag\CompoundTag())
+				->setTag("pos", new \pocketmine\nbt\tag\ListTag([
+					new \pocketmine\nbt\tag\IntTag(0),
+					new \pocketmine\nbt\tag\IntTag(0),
+					new \pocketmine\nbt\tag\IntTag(0),
+				]))
+				->setInt("state", 0),
+		]));
+	$nbtBytes = gzencode((new \pocketmine\nbt\BigEndianNbtSerializer())->write(new \pocketmine\nbt\TreeRoot($nbtRoot)));
+	$aliasFiles = [
+		"end_city/base_floor.nbt" => "endcity/base_floor",
+		"woodland_mansion/1x1_a1.nbt" => "mansion/1x1_a1",
+		"igloo/top.nbt" => "igloo/igloo_top_trapdoor",
+		"fossil/skull_1.nbt" => "fossils/fossil_skull_01",
+		"pillager_outpost/watchtower.nbt" => "pillageroutpost/watchtower",
+		"underwater_ruin/big_brick_1.nbt" => "ruin/big_ruin1_brick",
+	];
+	foreach(array_keys($aliasFiles) as $rel){
+		file_put_contents("$dpBase/structure/$rel", $nbtBytes);
+	}
+	$aliasLib = new \Newlandpe\CubiomesGenerator\structure\template\StructureLibrary("$dpBase/structure", $tmpDp);
+	$aliasesOk = true;
+	foreach($aliasFiles as $bdsAlias){
+		if($aliasLib->template($bdsAlias) === null){
+			$aliasesOk = false;
+			break;
+		}
+	}
+	check($aliasesOk, "StructureLibrary resolves all 6 Java/BDS path aliases");
+}finally{
+	$it = new RecursiveIteratorIterator(new RecursiveDirectoryIterator($tmpDp, FilesystemIterator::SKIP_DOTS), RecursiveIteratorIterator::CHILD_FIRST);
+	foreach($it as $f){
+		$f->isDir() ? @rmdir($f->getPathname()) : @unlink($f->getPathname());
+	}
+	@rmdir($tmpDp);
+}
+
+// PlacedPiece::CARVE_CAVERN (beard_box) test
+$cavChunk = new \pocketmine\world\format\Chunk([], false);
+$dsId = VanillaBlocks::DEEPSLATE()->getStateId();
+$bedrockId = VanillaBlocks::BEDROCK()->getStateId();
+$polishId = VanillaBlocks::POLISHED_DEEPSLATE()->getStateId();
+for($cx = 0; $cx < 16; ++$cx){
+	for($cz = 0; $cz < 16; ++$cz){
+		for($cy = -64; $cy <= -60; ++$cy){
+			$cavChunk->setBlockStateId($cx, $cy, $cz, $bedrockId);
+		}
+		for($cy = -59; $cy <= 20; ++$cy){
+			$cavChunk->setBlockStateId($cx, $cy, $cz, $dsId);
+		}
+	}
+}
+// Carve a small pocket underneath (y = -55..-52) to verify FOUNDATION fills deepslate below floor
+$cavChunk->setBlockStateId(6, -52, 6, Block::EMPTY_STATE_ID);
+$cavChunk->setBlockStateId(6, -53, 6, Block::EMPTY_STATE_ID);
+$cavTpl = new StructureTemplate(5, 6, 5, [
+	(2 * 6 + 0) * 5 + 2 => $polishId, // solid floor at (6, -51, 6)
+	(2 * 6 + 1) * 5 + 2 => $polishId, // pillar at (6, -50, 6)
+]);
+$cavPlacer = new StructurePlacer($owNative);
+$cavPlacer->place($cavChunk, 0, 0, [
+	new PlacedPiece($cavTpl, 4, -51, 4, PlacedPiece::CARVE_CAVERN | PlacedPiece::FOUNDATION, $dsId),
+]);
+$cavAir = 0;
+for($cx = 4; $cx <= 8; ++$cx){
+	for($cz = 4; $cz <= 8; ++$cz){
+		for($cy = -51; $cy <= -46; ++$cy){
+			if($cavChunk->getBlockStateId($cx, $cy, $cz) === Block::EMPTY_STATE_ID){
+				++$cavAir;
+			}
+		}
+	}
+}
+$bedrockIntact = $cavChunk->getBlockStateId(6, -64, 6) === $bedrockId && $cavChunk->getBlockStateId(6, -60, 6) === $bedrockId;
+$floorPreserved = $cavChunk->getBlockStateId(6, -51, 6) === $polishId && $cavChunk->getBlockStateId(6, -50, 6) === $polishId;
+$foundationFilled = $cavChunk->getBlockStateId(6, -52, 6) === $dsId && $cavChunk->getBlockStateId(6, -53, 6) === $dsId;
+check($cavAir > 100 && $bedrockIntact && $floorPreserved && $foundationFilled,
+	"PlacedPiece::CARVE_CAVERN carves cavern (air=$cavAir), keeps solid pieces, fills foundation, and protects bedrock");
+
 $directory = $argv[1] ?? __DIR__ . "/../structures";
 if(!is_dir($directory)){
 	echo "\n(no templates in $directory: skipping the tests which need them)\n";
