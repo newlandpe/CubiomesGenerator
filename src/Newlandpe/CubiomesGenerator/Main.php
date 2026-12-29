@@ -62,12 +62,17 @@ final class Main extends PluginBase{
 
 		$hasStructures = count(scandir($directory) ?: []) > 2;
 		$hasFeatures = count(scandir($featuresDirectory) ?: []) > 2;
+		$datapackDir = $this->getDataFolder() . "datapack";
+		$datapackStructures = "$datapackDir/data/minecraft/structure";
+		$hasDatapack = is_dir("$datapackDir/data/minecraft/worldgen") || is_dir($this->getDataFolder() . "worldgen");
+		$effectiveStructures = $hasStructures ? $directory : (is_dir($datapackStructures) ? $datapackStructures : null);
+		$effectiveDatapack = $hasDatapack ? $datapackDir : null;
 
-		if(!$hasStructures){
+		if($effectiveStructures === null){
 			$this->getLogger()->notice("No structure templates in $directory: template structures are disabled (procedural structures remain enabled). " .
 				"See README for instructions to provide templates.");
 		}else{
-			StructureLibrary::setDirectory($directory);
+			StructureLibrary::setDirectory($effectiveStructures, $effectiveDatapack);
 		}
 
 		if(!$hasFeatures){
@@ -77,13 +82,12 @@ final class Main extends PluginBase{
 			TreeLibrary::setDirectory($featuresDirectory);
 		}
 
-		if($hasStructures || $hasFeatures){
+		if($effectiveStructures !== null || $hasFeatures){
 			//each worker thread has its own statics; the task precedes any generation task
-			$structuresArg = $hasStructures ? $directory : null;
 			$featuresArg = $hasFeatures ? $featuresDirectory : null;
 			$pool = $this->getServer()->getAsyncPool();
-			$pool->addWorkerStartHook(static function(int $worker) use ($pool, $structuresArg, $featuresArg) : void{
-				$pool->submitTaskToWorker(new SetDirectoryTask($structuresArg, $featuresArg), $worker);
+			$pool->addWorkerStartHook(static function(int $worker) use ($pool, $effectiveStructures, $featuresArg, $effectiveDatapack) : void{
+				$pool->submitTaskToWorker(new SetDirectoryTask($effectiveStructures, $featuresArg, $effectiveDatapack), $worker);
 			});
 		}
 		$this->getServer()->getPluginManager()->registerEvents(new ChunkTileListener($this->generators), $this);

@@ -36,14 +36,17 @@ final class OceanRuinBuilder extends TemplateStructureBuilder{
 			$oz = $z + 8;
 			$foundation = VanillaBlocks::DIRT()->getStateId();
 			foreach($unique as $entry){
-				$templateName = self::oceanRuinTemplateName($entry["name"]);
-				$template = $templateName !== null ? $this->template($templateName) : null;
+				$template = $this->template($entry["name"]);
+				if($template === null){
+					$templateName = self::oceanRuinTemplateName($entry["name"]);
+					$template = $templateName !== null ? $this->template($templateName) : null;
+				}
 				if($template === null){
 					$warm = str_contains($entry["name"], "warm");
 					$big = str_contains($entry["name"], "big");
 					$ruins = array_values(array_filter($this->pool("ruin"), static function(string $n) use ($warm, $big) : bool{
 						return str_contains($n, "warm") === $warm && str_contains($n, "big") === $big
-							&& ($warm || str_ends_with($n, "_brick"));
+							&& ($warm || str_ends_with($n, "_brick") || str_contains($n, "brick_"));
 					}));
 					$template = $this->pick($random, $ruins);
 				}
@@ -71,7 +74,7 @@ final class OceanRuinBuilder extends TemplateStructureBuilder{
 		$big = $random->nextBoundedInt(10) < 3;
 		$ruins = array_values(array_filter($this->pool("ruin"), static function(string $n) use ($warm, $big) : bool{
 			return str_contains($n, "warm") === $warm && str_contains($n, "big") === $big
-				&& ($warm || str_ends_with($n, "_brick"));
+				&& ($warm || str_ends_with($n, "_brick") || str_contains($n, "brick_"));
 		}));
 		return $this->single($random, $this->pick($random, $ruins), $x, $z, 1, PlacedPiece::FLOOD);
 	}
