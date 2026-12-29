@@ -16,12 +16,14 @@ generator-settings=1.21
 
 To enable template-based structures (villages, mansions, ancient cities, trial chambers, bastions, end cities, etc.), vanilla Java Edition trees (including 2×2 mega jungle, mega spruce, mega pine, fancy oak, cherry, and mangrove trees), and vegetation across Overworld, Nether, and End (flowers, tall grasses, pink petals, bamboo, huge mushrooms, Nether fungi, and chorus plants), place a vanilla Java Edition datapack inside `plugin_data/CubiomesGenerator/datapack/` (so `data/minecraft/structure/`, `data/minecraft/loot_table/`, and `data/minecraft/worldgen/` exist). Trees and vegetation are generated directly from the datapack's `worldgen/configured_feature/` definitions. Procedural structures (pyramids, temples, monuments, mineshafts, strongholds, fortresses, buried treasure, geodes, coral reefs, and more) work out of the box without a datapack.
 
-## Commands
+## Commands & Permissions
 
-- `/locate biome <biome>` — finds the nearest matching biome (including 3D cave, Nether, and End biomes) asynchronously using `ext-cubiomes`.
-- `/locate structure <structure>` — finds the nearest matching structure supported by the generator asynchronously using `ext-cubiomes`.
+| Command | Permission | Default | Description |
+| --- | --- | --- | --- |
+| `/locate biome <biome>` | `cubiomesgenerator.command.locate` | `op` | Find the nearest matching biome (including 3D cave, Nether, and End biomes) asynchronously using `ext-cubiomes`. |
+| `/locate structure <structure>` | `cubiomesgenerator.command.locate` | `op` | Find the nearest matching structure supported by the generator asynchronously using `ext-cubiomes`. |
 
-Permission: `cubiomesgenerator.command.locate` (default: `op`). Both commands accept optional `minecraft:` prefixes and legacy/Bedrock aliases, and provide native Bedrock tab-completion.
+Both subcommands accept optional `minecraft:` prefixes and legacy/Bedrock aliases, and provide native Bedrock tab-completion.
 
 ## Documentation
 
