@@ -6,41 +6,55 @@ namespace Newlandpe\CubiomesGenerator\structure\builder;
 
 use Newlandpe\CubiomesGenerator\structure\StructureRequest;
 use Newlandpe\CubiomesGenerator\structure\placement\PlacedPiece;
-use Newlandpe\CubiomesGenerator\structure\template\StructureTemplate;
 use pocketmine\block\Block;
 use pocketmine\block\VanillaBlocks;
 use pocketmine\utils\Random;
 
+/** Vanilla DesertWellFeature (5x7x5) with buried cross-shaped water basin and sandstone slabs. */
 final class DesertWellBuilder extends ProceduralStructureBuilder{
 
 	public function build(StructureRequest $request, Random $random) : array{
 		$x = $request->x;
 		$z = $request->z;
-		$native = $this->native;
-		$ground = $native->getSurfaceHeight($x + 2, $z + 2);
+		$ground = $this->native->getSurfaceHeight($x + 2, $z + 2);
 		if($ground < self::SEA_LEVEL){
 			return [];
 		}
+
 		$sandstone = VanillaBlocks::SANDSTONE()->getStateId();
-		$slab = self::state("minecraft:sandstone_slab", VanillaBlocks::SANDSTONE());
+		$sand = VanillaBlocks::SAND()->getStateId();
+		$slab = self::state("minecraft:sandstone_slab", VanillaBlocks::SANDSTONE(), ["type" => "bottom"]);
 		$water = VanillaBlocks::WATER()->getStateId();
 		$air = Block::EMPTY_STATE_ID;
 
-		$blocks = [];
-		$sy = 6;
-		$sz = 5;
-		self::fillBox($blocks, $sy, $sz, 0, 0, 0, 4, 0, 4, $sandstone);
-		self::fillBox($blocks, $sy, $sz, 0, 1, 0, 4, 1, 4, $sandstone);
-		self::fillBox($blocks, $sy, $sz, 1, 1, 1, 3, 1, 3, $water);
-		self::fillBox($blocks, $sy, $sz, 1, 2, 1, 3, 2, 3, $air);
-		foreach([[2, 0], [2, 4], [0, 2], [4, 2]] as [$sx, $szPos]){
-			$blocks[self::idx($sx, 2, $szPos, $sy, $sz)] = $slab;
-		}
+		$c = new PieceCanvas(5, 7, 5);
+
+		// buried base (y = 0..2) with central sand floor and cross-shaped water basin
+		$c->fill(0, 0, 0, 4, 2, 4, $sandstone);
+		$c->set(2, 0, 2, $sand);
+		$c->set(2, 1, 2, $water);
+		$c->set(2, 2, 2, $water);
+		$c->set(1, 2, 2, $water);
+		$c->set(3, 2, 2, $water);
+		$c->set(2, 2, 1, $water);
+		$c->set(2, 2, 3, $water);
+
+		// rim walls (y = 3) with hollow interior and 4 slab entry steps
+		$c->fillHollow(0, 3, 0, 4, 3, 4, $sandstone, $air);
+		$c->set(2, 3, 0, $slab);
+		$c->set(2, 3, 4, $slab);
+		$c->set(0, 3, 2, $slab);
+		$c->set(4, 3, 2, $slab);
+
+		// 4 corner pillars (y = 3..5)
 		foreach([[1, 1], [1, 3], [3, 1], [3, 3]] as [$cx, $cz]){
-			self::fillBox($blocks, $sy, $sz, $cx, 2, $cz, $cx, 4, $cz, $sandstone);
+			$c->fill($cx, 3, $cz, $cx, 5, $cz, $sandstone);
 		}
-		self::fillBox($blocks, $sy, $sz, 1, 5, 1, 3, 5, 3, $slab);
-		$blocks[self::idx(2, 5, 2, $sy, $sz)] = $sandstone;
-		return [new PlacedPiece(new StructureTemplate(5, $sy, $sz, $blocks), $x, $ground - 1, $z)];
+
+		// slab canopy roof with solid sandstone center (y = 6)
+		$c->fill(1, 6, 1, 3, 6, 3, $slab);
+		$c->set(2, 6, 2, $sandstone);
+
+		return [new PlacedPiece($c->toTemplate(), $x, $ground - 2, $z, PlacedPiece::FOUNDATION, $sandstone)];
 	}
 }
