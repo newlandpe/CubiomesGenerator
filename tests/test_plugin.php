@@ -2694,4 +2694,33 @@ if($dpLootDir !== null && is_dir("$dpLootDir/chests")){
 		"woodland_mansion/1x1_a4 chest carries chests/woodland_mansion loot table");
 }
 
+if(StructureLibrary::get() !== null){
+	echo "-- Village sibling building collision (seed 913997947 at 4096, 5712)\n";
+	$vNative = new \Cubiomes\WorldGenerator(913997947, \Newlandpe\CubiomesGenerator\generator\BlockStateMap::create(), \Cubiomes\MC_1_21, \Cubiomes\DIM_OVERWORLD);
+	$vPlanner = new StructurePlanner(StructureLibrary::get(), $vNative, 913997947);
+	$vPieces = $vPlanner->plan(["type" => "village", "x" => 4096, "z" => 5712]);
+	check(count($vPieces) > 0, "village at (4096, 5712) produces pieces");
+	$vOverlaps = [];
+	$vCount = count($vPieces);
+	for($i = 0; $i < $vCount; ++$i){
+		$a = $vPieces[$i];
+		if(($a->flags & PlacedPiece::TERRAIN) !== 0 || min($a->template->sizeX, $a->template->sizeZ) < 5){
+			continue;
+		}
+		$ta = $a->template;
+		for($j = $i + 1; $j < $vCount; ++$j){
+			$b = $vPieces[$j];
+			if(($b->flags & PlacedPiece::TERRAIN) !== 0 || min($b->template->sizeX, $b->template->sizeZ) < 5){
+				continue;
+			}
+			$tb = $b->template;
+			if($a->x < $b->x + $tb->sizeX && $a->x + $ta->sizeX > $b->x
+				&& $a->z < $b->z + $tb->sizeZ && $a->z + $ta->sizeZ > $b->z){
+				$vOverlaps[] = "#$i ({$a->x}..".($a->x + $ta->sizeX - 1).",{$a->z}..".($a->z + $ta->sizeZ - 1).") <-> #$j ({$b->x}..".($b->x + $tb->sizeX - 1).",{$b->z}..".($b->z + $tb->sizeZ - 1).")";
+			}
+		}
+	}
+	check($vOverlaps === [], "village at (4096, 5712) has no overlapping rigid buildings" . ($vOverlaps !== [] ? " (" . implode("; ", $vOverlaps) . ")" : ""));
+}
+
 finish();
