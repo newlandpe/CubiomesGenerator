@@ -500,7 +500,7 @@ final class MansionLayout{
 	/** @param list<int> $grid */
 	private function floor(int $floor, array $grid, int $up) : void{
 		$rooms = $this->floors[$floor];
-		$suffix = $floor === 0 ? "" : "_2";
+		$suffix = $floor === 0 ? "_1" : "_2";
 		$cellEast = static fn(int $x) : int => ($x - self::ENTRANCE_X - 1) * 8;
 		$cellSouth = static fn(int $y) : int => 8 + ($y - self::ENTRANCE_Y - 1) * 8;
 

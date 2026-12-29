@@ -13,9 +13,7 @@ use function array_values;
 use function in_array;
 use function is_float;
 use function is_int;
-use function preg_match;
 use function str_contains;
-use function str_ends_with;
 
 final class OceanRuinBuilder extends TemplateStructureBuilder{
 
@@ -40,15 +38,11 @@ final class OceanRuinBuilder extends TemplateStructureBuilder{
 			foreach($unique as $entry){
 				$template = $this->template($entry["name"]);
 				if($template === null){
-					$templateName = self::oceanRuinTemplateName($entry["name"]);
-					$template = $templateName !== null ? $this->template($templateName) : null;
-				}
-				if($template === null){
 					$warm = str_contains($entry["name"], "warm");
 					$big = str_contains($entry["name"], "big");
-					$ruins = array_values(array_filter($this->pool("ruin"), static function(string $n) use ($warm, $big) : bool{
+					$ruins = array_values(array_filter($this->pool("underwater_ruin"), static function(string $n) use ($warm, $big) : bool{
 						return str_contains($n, "warm") === $warm && str_contains($n, "big") === $big
-							&& ($warm || str_ends_with($n, "_brick") || str_contains($n, "brick_"));
+							&& ($warm || str_contains($n, "brick_"));
 					}));
 					$template = $this->pick($random, $ruins);
 				}
@@ -79,20 +73,10 @@ final class OceanRuinBuilder extends TemplateStructureBuilder{
 			$largeProb = (float) $defRaw["large_probability"];
 		}
 		$big = $random->nextFloat() < $largeProb;
-		$ruins = array_values(array_filter($this->pool("ruin"), static function(string $n) use ($warm, $big) : bool{
+		$ruins = array_values(array_filter($this->pool("underwater_ruin"), static function(string $n) use ($warm, $big) : bool{
 			return str_contains($n, "warm") === $warm && str_contains($n, "big") === $big
-				&& ($warm || str_ends_with($n, "_brick") || str_contains($n, "brick_"));
+				&& ($warm || str_contains($n, "brick_"));
 		}));
 		return $this->single($random, $this->pick($random, $ruins), $x, $z, 1, PlacedPiece::FLOOD);
-	}
-
-	private static function oceanRuinTemplateName(string $javaName) : ?string{
-		if(preg_match('~^underwater_ruin/(big_)?warm_(\d+)$~D', $javaName, $m) === 1){
-			return "ruin/{$m[1]}ruin_warm{$m[2]}";
-		}
-		if(preg_match('~^underwater_ruin/(big_)?(brick|cracked|mossy)_(\d+)$~D', $javaName, $m) === 1){
-			return "ruin/{$m[1]}ruin{$m[3]}_{$m[2]}";
-		}
-		return null;
 	}
 }

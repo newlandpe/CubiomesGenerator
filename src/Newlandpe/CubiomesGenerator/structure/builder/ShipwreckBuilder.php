@@ -10,7 +10,6 @@ use pocketmine\utils\Random;
 use function array_values;
 use function is_bool;
 use function str_contains;
-use function str_replace;
 use function str_starts_with;
 use function substr;
 
@@ -34,8 +33,7 @@ final class ShipwreckBuilder extends TemplateStructureBuilder{
 			$chests = $nativePieces[0]["chests"];
 			if(str_starts_with($pieceName, "shipwreck/")){
 				$short = substr($pieceName, 10);
-				$template = $this->template("shipwreck/$short")
-					?? $this->template("shipwreck/" . str_replace("_", "", $short));
+				$template = $this->template("shipwreck/$short");
 			}
 		}
 		if($template === null){

@@ -99,19 +99,6 @@ abstract class TemplateStructureBuilder implements StructureBuilder{
 		return [new PlacedPiece($template, $px, $ground - $sink, $pz, $flags, VanillaBlocks::DIRT()->getStateId(), $chestLoot)];
 	}
 
-	/** @return list<PlacedPiece> */
-	protected function buried(Random $random, ?StructureTemplate $start, int $x, int $y, int $z, int $radius, int $depth, int $flags = 0, ?int $foundation = null) : array{
-		if($this->library === null || $start === null){
-			return [];
-		}
-		$assembler = new JigsawAssembler($this->library, $random, $this->surface(...), $x + 8, $z + 8, $radius, $depth, false);
-		$pieces = [];
-		foreach($assembler->assemble($start, $x + 8 - ($start->sizeX >> 1), $y, $z + 8 - ($start->sizeZ >> 1)) as $p){
-			$pieces[] = new PlacedPiece($p["template"], $p["x"], $p["y"], $p["z"], $flags, $foundation);
-		}
-		return $pieces;
-	}
-
 	/**
 	 * Assembles a minecraft:jigsaw structure driven by its Java datapack
 	 * worldgen/structure/<name>.json definition (start_pool, start_jigsaw_name,
@@ -119,7 +106,7 @@ abstract class TemplateStructureBuilder implements StructureBuilder{
 	 * and terrain_adaptation).
 	 *
 	 * @return list<array{template: StructureTemplate, x: int, y: int, z: int, terrain: bool, depth: int, flags: int, foundation: ?int}>|null
-	 *         null if no datapack definition is available (caller falls back to BDS)
+	 *         null if no datapack definition is available
 	 */
 	protected function assembleJigsawDefinition(
 		string $structureName,

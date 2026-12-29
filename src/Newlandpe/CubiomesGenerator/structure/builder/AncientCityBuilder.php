@@ -6,9 +6,7 @@ namespace Newlandpe\CubiomesGenerator\structure\builder;
 
 use Newlandpe\CubiomesGenerator\structure\StructureRequest;
 use Newlandpe\CubiomesGenerator\structure\placement\PlacedPiece;
-use pocketmine\block\VanillaBlocks;
 use pocketmine\utils\Random;
-use function count;
 use function max;
 use function min;
 
@@ -32,39 +30,13 @@ final class AncientCityBuilder extends TemplateStructureBuilder{
 		}
 
 		$assembled = $this->assembleJigsawDefinition("ancient_city", $random, $x, $z, $startNameOverride, $rotOverride, $yOverride);
-		if($assembled !== null){
-			$pieces = [];
-			foreach($assembled as $p){
-				$pieces[] = new PlacedPiece($p["template"], $p["x"], $p["y"], $p["z"], $p["flags"], $p["foundation"]);
-			}
-			return $pieces;
+		if($assembled === null){
+			return [];
 		}
-
-		// BDS fallback when no Java datapack definition is present
-		$startName = $startNameOverride;
-		$start = null;
-		if($startName !== null){
-			$start = $this->template($startName);
+		$pieces = [];
+		foreach($assembled as $p){
+			$pieces[] = new PlacedPiece($p["template"], $p["x"], $p["y"], $p["z"], $p["flags"], $p["foundation"]);
 		}
-		if($start === null){
-			$pool = $this->pool("ancient_city/city_center");
-			if($pool !== []){
-				$startName = $pool[$random->nextBoundedInt(count($pool))];
-				$start = $this->template($startName);
-			}
-		}
-		$rot = $rotOverride ?? $random->nextBoundedInt(4);
-		$y = $yOverride !== null ? ($yOverride - 24) : -51;
-		return $this->buried(
-			$random,
-			$start?->rotated($rot),
-			$x,
-			$y,
-			$z,
-			116,
-			7,
-			PlacedPiece::CARVE_CAVERN | PlacedPiece::FOUNDATION,
-			VanillaBlocks::DEEPSLATE()->getStateId()
-		);
+		return $pieces;
 	}
 }

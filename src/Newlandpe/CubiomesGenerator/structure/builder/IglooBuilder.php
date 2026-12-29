@@ -22,7 +22,7 @@ final class IglooBuilder extends TemplateStructureBuilder{
 		$basement = $variant !== null ? $variant["basement"] : ($random->nextBoundedInt(2) === 0);
 		$segments = $variant !== null ? max(1, $variant["size"]) : (4 + $random->nextBoundedInt(8));
 		$rotation = $variant !== null ? (($variant["mirror"] ? 2 : 0) | ($variant["rotation"] & 1)) : null;
-		$template = $this->template($basement ? "igloo/igloo_top_trapdoor" : "igloo/igloo_top_no_trapdoor");
+		$template = $this->template("igloo/top");
 		if($basement && $template !== null){
 			$template = $this->iglooWithBasement($template, $segments);
 		}elseif($template !== null){
@@ -39,7 +39,7 @@ final class IglooBuilder extends TemplateStructureBuilder{
 		if($basement){
 			//keep the lab above bedrock
 			$ground = $this->surface($x + 8, $z + 8);
-			$top = $this->template("igloo/igloo_top_trapdoor");
+			$top = $this->template("igloo/top");
 			$sink = $template->sizeY - ($top->sizeY ?? 0);
 			if($ground - $sink < -50){
 				return [];
@@ -79,8 +79,8 @@ final class IglooBuilder extends TemplateStructureBuilder{
 
 	/** Stacks laboratory, ladder shaft and hut so that ladders meet the trapdoor. */
 	private function iglooWithBasement(StructureTemplate $top, int $segments) : StructureTemplate{
-		$middle = $this->template("igloo/igloo_middle");
-		$bottom = $this->template("igloo/igloo_bottom");
+		$middle = $this->template("igloo/middle");
+		$bottom = $this->template("igloo/bottom");
 		$trapdoor = self::find($top, static fn(int $id) => self::isA($id, "Trapdoor"));
 		$shaft = $middle === null ? null : self::find($middle, static fn(int $id) => self::isA($id, "Ladder"));
 		$exit = $bottom === null ? null : self::find($bottom, static fn(int $id) => self::isA($id, "Ladder"));

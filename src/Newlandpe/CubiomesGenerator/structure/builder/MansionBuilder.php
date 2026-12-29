@@ -29,7 +29,7 @@ final class MansionBuilder extends TemplateStructureBuilder{
 		$foundation = VanillaBlocks::COBBLESTONE()->getStateId();
 		$pieces = [];
 		foreach(MansionLayout::generate($random, $rotation) as [$name, $px, $py, $pz, $turns, $mirror]){
-			$template = $this->template("mansion/$name");
+			$template = $this->template("woodland_mansion/$name");
 			if($template === null){
 				return []; //half a mansion is worse than none
 			}

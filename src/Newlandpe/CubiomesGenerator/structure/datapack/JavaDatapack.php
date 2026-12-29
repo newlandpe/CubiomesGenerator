@@ -62,13 +62,7 @@ final class JavaDatapack{
 	}
 
 	public function structureDirectory() : ?string{
-		if(is_dir("$this->root/structure")){
-			return "$this->root/structure";
-		}
-		if(is_dir("$this->root/structures")){
-			return "$this->root/structures";
-		}
-		return null;
+		return is_dir("$this->root/structure") ? "$this->root/structure" : null;
 	}
 
 	public function configuredFeatureDirectory() : ?string{
@@ -94,13 +88,7 @@ final class JavaDatapack{
 	}
 
 	public function lootTableDirectory() : ?string{
-		if(is_dir("$this->root/loot_table")){
-			return "$this->root/loot_table";
-		}
-		if(is_dir("$this->root/loot_tables")){
-			return "$this->root/loot_tables";
-		}
-		return null;
+		return is_dir("$this->root/loot_table") ? "$this->root/loot_table" : null;
 	}
 
 	/** @return array<string, mixed>|null */

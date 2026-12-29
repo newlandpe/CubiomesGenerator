@@ -27,7 +27,7 @@ final class EndCityBuilder extends TemplateStructureBuilder{
 		$oz = $z + 8;
 		$pieces = [];
 		foreach($nativePieces as $p){
-			$template = $this->template("endcity/{$p["name"]}");
+			$template = $this->template("end_city/{$p["name"]}");
 			if($template === null){
 				continue;
 			}

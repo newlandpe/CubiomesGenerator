@@ -20,10 +20,7 @@ use pocketmine\plugin\PluginBase;
 use pocketmine\world\World;
 use pocketmine\world\generator\GeneratorManager;
 use pocketmine\world\generator\InvalidGeneratorOptionsException;
-use function count;
 use function is_dir;
-use function mkdir;
-use function scandir;
 
 final class Main extends PluginBase{
 
@@ -51,26 +48,17 @@ final class Main extends PluginBase{
 	}
 
 	protected function onEnable() : void{
-		//see README for ways to provide a Java Edition datapack (structures and trees)
-		$directory = $this->getDataFolder() . "structures";
-		if(!is_dir($directory)){
-			@mkdir($directory, 0777, true);
-		}
-
-		$hasStructures = count(scandir($directory) ?: []) > 2;
+		//see README for ways to provide a Java Edition datapack (structures, loot tables, and worldgen features)
 		$datapackDir = $this->getDataFolder() . "datapack";
 		$datapackStructures = "$datapackDir/data/minecraft/structure";
-		$hasDatapack = is_dir("$datapackDir/data/minecraft/worldgen") || is_dir($this->getDataFolder() . "worldgen");
-		$effectiveStructures = $hasStructures ? $directory : (is_dir($datapackStructures) ? $datapackStructures : null);
-		$effectiveDatapack = $hasDatapack ? $datapackDir : null;
+		$effectiveStructures = is_dir($datapackStructures) ? $datapackStructures : null;
+		$effectiveDatapack = is_dir("$datapackDir/data/minecraft/worldgen") ? $datapackDir : null;
 		$configuredFeatures = is_dir("$datapackDir/data/minecraft/worldgen/configured_feature")
 			? "$datapackDir/data/minecraft/worldgen/configured_feature"
-			: (is_dir($this->getDataFolder() . "worldgen/configured_feature")
-				? $this->getDataFolder() . "worldgen/configured_feature"
-				: null);
+			: null;
 
 		if($effectiveStructures === null){
-			$this->getLogger()->notice("No structure templates in $directory or $datapackStructures: template structures are disabled (procedural structures remain enabled). " .
+			$this->getLogger()->notice("No structure templates in $datapackStructures: template structures are disabled (procedural structures remain enabled). " .
 				"See README for instructions to provide a Java Edition datapack.");
 		}else{
 			StructureLibrary::setDirectory($effectiveStructures, $effectiveDatapack);

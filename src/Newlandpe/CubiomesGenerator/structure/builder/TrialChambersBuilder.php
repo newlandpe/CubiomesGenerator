@@ -5,12 +5,10 @@ declare(strict_types=1);
 namespace Newlandpe\CubiomesGenerator\structure\builder;
 
 use Newlandpe\CubiomesGenerator\structure\StructureRequest;
-use Newlandpe\CubiomesGenerator\structure\jigsaw\JigsawAssembler;
 use Newlandpe\CubiomesGenerator\structure\placement\PlacedPiece;
 use pocketmine\block\Barrel;
 use pocketmine\block\Chest;
 use pocketmine\utils\Random;
-use function count;
 use function hash;
 use function hexdec;
 use function max;
@@ -38,24 +36,8 @@ final class TrialChambersBuilder extends TemplateStructureBuilder{
 		}
 
 		$assembled = $this->assembleJigsawDefinition("trial_chambers", $random, $x, $z, $startName, $rot, $y);
-		if($assembled === null){
-			$fallbackName = $startName ?? "trial_chambers/corridor/end_1";
-			$start = $this->template($fallbackName);
-			if($start === null){
-				$pool = $this->pool("trial_chambers/corridor");
-				if($pool !== []){
-					$start = $this->template($pool[$random->nextBoundedInt(count($pool))]);
-				}
-			}
-			if($start === null){
-				return [];
-			}
-			$start = $start->rotated($rot ?? $random->nextBoundedInt(4));
-			$assembler = new JigsawAssembler($this->library, $random, $this->surface(...), $x + 8, $z + 8, 88, 6, false);
-			$assembled = [];
-			foreach($assembler->assemble($start, $x + 8 - ($start->sizeX >> 1), $y ?? -20, $z + 8 - ($start->sizeZ >> 1)) as $p){
-				$assembled[] = $p + ["flags" => 0, "foundation" => null];
-			}
+		if($assembled === null || $assembled === []){
+			return [];
 		}
 
 		$pieces = [];

@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace Newlandpe\CubiomesGenerator\structure\builder;
 
 use Newlandpe\CubiomesGenerator\structure\StructureRequest;
-use Newlandpe\CubiomesGenerator\structure\jigsaw\JigsawAssembler;
 use Newlandpe\CubiomesGenerator\structure\placement\PlacedPiece;
 use pocketmine\block\Chest;
 use pocketmine\utils\Random;
@@ -29,19 +28,7 @@ final class BastionBuilder extends TemplateStructureBuilder{
 		$rot = $variant !== null ? ($variant["rotation"] & 3) : $random->nextBoundedInt(4);
 
 		$assembled = $this->assembleJigsawDefinition("bastion_remnant", $random, $x, $z, $startName, $rot);
-		if($assembled === null){
-			$start = $this->template($startName);
-			if($start === null){
-				return [];
-			}
-			$start = $start->rotated($rot);
-			$assembler = new JigsawAssembler($this->library, $random, $this->surface(...), $x + 8, $z + 8, 64, 6, false);
-			$assembled = [];
-			foreach($assembler->assemble($start, $x + 8 - ($start->sizeX >> 1), 33, $z + 8 - ($start->sizeZ >> 1)) as $p){
-				$assembled[] = $p + ["flags" => 0, "foundation" => null];
-			}
-		}
-		if($assembled === []){
+		if($assembled === null || $assembled === []){
 			return [];
 		}
 
