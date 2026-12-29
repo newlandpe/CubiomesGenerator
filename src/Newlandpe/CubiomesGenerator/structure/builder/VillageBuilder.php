@@ -60,11 +60,9 @@ final class VillageBuilder extends TemplateStructureBuilder{
 		if($start === null){
 			return [];
 		}
-		if($startName !== null){
-			$start = $this->applyStartProcessor($start, "village/$style/town_centers", $startName, $random);
-			if($start === null){
-				return [];
-			}
+		$start = $this->applyStartProcessor($start, "village/$style/town_centers", $startName, $random);
+		if($start === null){
+			return [];
 		}
 		$rotation = $variant !== null ? ($variant["rotation"] & 3) : $random->nextBoundedInt(4);
 		$start = $start->rotated($rotation);

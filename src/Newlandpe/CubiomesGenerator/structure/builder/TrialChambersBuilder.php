@@ -51,9 +51,7 @@ final class TrialChambersBuilder extends TemplateStructureBuilder{
 			$rot = $random->nextBoundedInt(4);
 			$y = -20;
 		}
-		if($startName !== null){
-			$start = $this->applyStartProcessor($start, "trial_chambers/chamber/end", $startName, $random);
-		}
+		$start = $this->applyStartProcessor($start, "trial_chambers/chamber/end", $startName, $random);
 		if($start === null){
 			return [];
 		}

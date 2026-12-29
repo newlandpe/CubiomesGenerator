@@ -46,7 +46,7 @@ final class AncientCityBuilder extends TemplateStructureBuilder{
 			$rot = $random->nextBoundedInt(4);
 			$y = -51;
 		}
-		if($start !== null && $startName !== null){
+		if($start !== null){
 			$start = $this->applyStartProcessor($start, "ancient_city/city_center", $startName, $random);
 		}
 		$datapack = $this->library->datapack();
