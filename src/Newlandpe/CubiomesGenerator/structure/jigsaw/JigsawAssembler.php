@@ -15,6 +15,8 @@ use function array_splice;
 use function array_values;
 use function count;
 use function max;
+use function min;
+use function round;
 use function str_contains;
 use function str_ends_with;
 use function str_replace;
@@ -206,10 +208,26 @@ final class JigsawAssembler{
 				$x = $targetX - $other->x;
 				$z = $targetZ - $other->z;
 				if($parent["terrain"] && !$terrain){
-					//a building next to a street stands on the ground there
-					//never below the water line: a house would become a hole in the river
-					$ground = ($this->surface)($targetX, $targetZ);
+					//a building next to a street must fit the terrain across its footprint
+					//instead of getting embedded into a steep cliff or sunk below water
+					$hTarget = ($this->surface)($targetX, $targetZ);
+					$fx1 = $x + $rotated->sizeX - 1;
+					$fz1 = $z + $rotated->sizeZ - 1;
+					$h00 = ($this->surface)($x, $z);
+					$h10 = ($this->surface)($fx1, $z);
+					$h01 = ($this->surface)($x, $fz1);
+					$h11 = ($this->surface)($fx1, $fz1);
+					$hCenter = ($this->surface)($x + ($rotated->sizeX >> 1), $z + ($rotated->sizeZ >> 1));
+					$minH = min($h00, $h10, $h01, $h11, $hCenter);
+					$maxH = max($h00, $h10, $h01, $h11, $hCenter);
+					if($maxH - $minH > 12){
+						continue 2;
+					}
+					$ground = (int) round(($hTarget + $hCenter) / 2);
 					$y = ($this->flat ? max($ground, Dimension::SEA_LEVEL) : $ground) + 1 - $other->y;
+					if($maxH - $y > 10){
+						continue 2;
+					}
 				}elseif($terrain && !$parent["terrain"]){
 					$y = $sourceY - 1;
 				}else{
