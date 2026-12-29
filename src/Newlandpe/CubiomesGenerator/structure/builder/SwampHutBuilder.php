@@ -11,7 +11,7 @@ use pocketmine\block\VanillaBlocks;
 use pocketmine\utils\Random;
 use function max;
 
-/** Vanilla SwampHutPiece (7x7x9) with stilts, spruce stair roof, interior props, and rotation. */
+/** Vanilla SwampHutPiece (7x5x9) with stilts, flat spruce stair-eave roof, interior props, and rotation. */
 final class SwampHutBuilder extends ProceduralStructureBuilder{
 
 	public function build(StructureRequest $request, Random $random) : array{
@@ -29,7 +29,7 @@ final class SwampHutBuilder extends ProceduralStructureBuilder{
 		$stairsWest = self::state("minecraft:spruce_stairs", VanillaBlocks::OAK_PLANKS(), ["facing" => "west", "half" => "bottom"]);
 		$air = Block::EMPTY_STATE_ID;
 
-		$c = new PieceCanvas(7, 7, 9);
+		$c = new PieceCanvas(7, 5, 9);
 
 		// 4 oak log stilts (extended down to terrain by FOUNDATION flag)
 		foreach([[1, 2], [5, 2], [1, 7], [5, 7]] as [$lx, $lz]){
@@ -46,14 +46,15 @@ final class SwampHutBuilder extends ProceduralStructureBuilder{
 			$c->fill($lx, 2, $lz, $lx, 3, $lz, $log);
 		}
 
-		// front doorway and windows
+		// front doorway and windows (sides + back)
 		$c->fill(2, 2, 2, 2, 3, 2, $air);
 		$c->set(3, 3, 2, $air);
 		$c->set(1, 3, 4, $fence);
 		$c->set(5, 3, 4, $fence);
-		// front porch corner fence posts
-		$c->fill(1, 2, 1, 1, 3, 1, $fence);
-		$c->fill(5, 2, 1, 5, 3, 1, $fence);
+		$c->set(3, 3, 7, $fence);
+		// front porch corner fence posts (vanilla 1-block tall)
+		$c->set(1, 2, 1, $fence);
+		$c->set(5, 2, 1, $fence);
 
 		// flat ceiling and sloped spruce stair eaves on all four sides
 		$c->fill(1, 4, 2, 5, 4, 7, $spruce);
@@ -61,9 +62,6 @@ final class SwampHutBuilder extends ProceduralStructureBuilder{
 		$c->fill(0, 4, 8, 6, 4, 8, $stairsNorth);
 		$c->fill(0, 4, 2, 0, 4, 7, $stairsEast);
 		$c->fill(6, 4, 2, 6, 4, 7, $stairsWest);
-		// upper roof ridge cap
-		$c->fill(1, 5, 2, 5, 5, 7, $spruce);
-		$c->fill(2, 6, 3, 4, 6, 6, $spruce);
 
 		// interior props: cauldron, crafting table, potted red mushroom
 		$c->set(4, 2, 6, VanillaBlocks::CAULDRON()->getStateId());

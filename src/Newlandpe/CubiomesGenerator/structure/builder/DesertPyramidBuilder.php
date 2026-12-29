@@ -9,6 +9,7 @@ use Newlandpe\CubiomesGenerator\structure\placement\PlacedPiece;
 use pocketmine\block\Block;
 use pocketmine\block\VanillaBlocks;
 use pocketmine\block\utils\DyeColor;
+use pocketmine\math\Facing;
 use pocketmine\utils\Random;
 
 /**
@@ -53,11 +54,10 @@ final class DesertPyramidBuilder extends ProceduralStructureBuilder{
 		if($plate !== $air){
 			$c->set(10, 2, 10, $plate);
 		}
-		// recessed chest alcoves on all 4 cardinal sides + chiseled sandstone accents
-		$chest = VanillaBlocks::CHEST();
-		foreach([[8, 10], [10, 8], [10, 12], [12, 10]] as [$cx, $cz]){
+		// recessed chest alcoves on all 4 cardinal sides facing inward toward (10, 10)
+		foreach([[8, 10, Facing::EAST], [10, 8, Facing::SOUTH], [10, 12, Facing::NORTH], [12, 10, Facing::WEST]] as [$cx, $cz, $cf]){
 			$c->fill($cx, 2, $cz, $cx, 3, $cz, $air);
-			$c->setTile($cx, 2, $cz, $chest);
+			$c->setTile($cx, 2, $cz, VanillaBlocks::CHEST()->setFacing($cf));
 			$c->set($cx, 4, $cz, $chiseled);
 		}
 
@@ -116,7 +116,8 @@ final class DesertPyramidBuilder extends ProceduralStructureBuilder{
 			// narrow slit windows
 			$c->set($tx + 2, $floorY + 7, 0, $air);
 			$c->set($outerX, $floorY + 7, 2, $air);
-			// directional sandstone stairs ascending inside each tower
+			// central spiral column and directional sandstone stairs ascending inside each tower
+			$c->fill($tx + 2, $floorY + 1, 2, $tx + 2, $floorY + 8, 2, $sandstone);
 			for($syOff = 1; $syOff <= 8; ++$syOff){
 				[$sxOff, $szOff, $stairState] = $stairRing[($syOff - 1) % 8];
 				$c->set($tx + $sxOff, $floorY + $syOff, $szOff, $stairState);
@@ -131,9 +132,15 @@ final class DesertPyramidBuilder extends ProceduralStructureBuilder{
 			}
 		}
 
-		// front stepped entrance portico
+		// front stepped entrance portico with arch stairs and terracotta accents
+		$archWest = self::state("minecraft:sandstone_stairs", VanillaBlocks::SANDSTONE(), ["facing" => "west", "half" => "top"]);
+		$archEast = self::state("minecraft:sandstone_stairs", VanillaBlocks::SANDSTONE(), ["facing" => "east", "half" => "top"]);
 		$c->fill(8, $floorY + 1, 0, 12, $floorY + 5, 2, $cutSandstone);
 		$c->fill(9, $floorY + 1, 0, 11, $floorY + 4, 2, $air);
+		$c->set(9, $floorY + 4, 0, $archWest);
+		$c->set(11, $floorY + 4, 0, $archEast);
+		$c->set(8, $floorY + 4, 0, $orange);
+		$c->set(12, $floorY + 4, 0, $orange);
 		$c->fill(9, $floorY, 0, 11, $floorY, 0, $stairsSouth);
 		$c->set(10, $floorY + 5, 0, $chiseled);
 
