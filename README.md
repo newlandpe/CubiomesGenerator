@@ -5,6 +5,16 @@
 PocketMine-MP 5.x world generator plugin backed by [`ext-cubiomes`](https://github.com/newlandpe/ext-cubiomes) (`xpple/cubiomes`) for Overworld, Nether, and End terrain, biomes, and structures.
 Requires `ext-cubiomes` and `ext-chunkutils2` enabled in PHP.
 
+## Features
+
+- **Multi-Dimension World Generation:** Generates Overworld (Y = -64..319, 1.13–1.21+), Nether, and End worlds backed natively by [`ext-cubiomes`](https://github.com/newlandpe/ext-cubiomes) (`xpple/cubiomes`) with 3D Voronoi biomes, noise-based terrain, cave/canyon carvers, aquifers, and vanilla ore distribution.
+- **Procedural Structures Out of the Box:** Builds Desert Pyramids, Jungle Temples, Ocean Monuments, Mineshafts, Strongholds, Nether Fortresses, Buried Treasure, Swamp Huts, Desert Wells, Amethyst Geodes, Coral Reefs, and End Gateways without requiring external templates.
+- **Java Edition Datapack Structures:** Loads vanilla `.nbt` templates, jigsaw template pools, processors, and terrain adaptation (`beard_thin`, `beard_box`, `encapsulate`) directly from a Java Edition datapack for Villages, Woodland Mansions, Ancient Cities, Trial Chambers, Pillager Outposts, Bastion Remnants, End Cities, Trail Ruins, Igloos, Shipwrecks, Ocean Ruins, Ruined Portals, and Fossils.
+- **Data-Driven Trees & Vegetation:** Generates Overworld trees (including 2×2 mega jungle, mega spruce, mega pine, fancy oak, cherry, and mangrove) and Overworld, Nether, and End flora directly from the datapack's `worldgen/biome/`, `worldgen/placed_feature/`, and `worldgen/configured_feature/` definitions.
+- **Datapack Container Loot:** Populates structure chests, barrels, and dispensers deterministically from the world seed using Java Edition `loot_table/` JSON files (with enchantment, potion, and durability functions).
+- **Async `/locate` Command:** Locates the nearest 3D biome or structure asynchronously across Overworld, Nether, and End with native Bedrock tab-completion and legacy/Bedrock name aliases.
+- **Developer & Seed-Finding Helpers:** Exposes slime chunk queries, End gateway lookups, biome searches, and quad-structure helpers via `ext-cubiomes`.
+
 ## Quick start
 
 Configure the default world in `server.properties`:
