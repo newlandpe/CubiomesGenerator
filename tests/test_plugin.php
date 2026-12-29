@@ -1042,6 +1042,103 @@ for($mcx = -40; $mcx <= 40; $mcx += 4){
 check($msHasDomeRoom && $msHasCrossingTorches && $msHasCobwebs && $msHasBeams && $msChestCount >= 1,
 	"MineshaftBuilder has dome=$msHasDomeRoom crossTorches=$msHasCrossingTorches cobwebs=$msHasCobwebs beams=$msHasBeams chests=$msChestCount");
 
+$coralPlanner = new StructurePlanner(null, $owNative, 913997947);
+$coralPlacer = new StructurePlacer($owNative);
+$coralPiecesFound = 0;
+$coralBlocks = $coralPlants = $coralWallFans = $coralWallFansSupported = $coralPickles = $coralDry = $coralAboveSea = $coralOutOfRange = 0;
+$coralReg = RuntimeBlockStateRegistry::getInstance();
+$waterStateId = VanillaBlocks::WATER()->getStateId();
+$seenCoralChunks = [];
+$coralLoc = \Newlandpe\CubiomesGenerator\locate\StructureLocator::locate($owNative, 913997947, \Cubiomes\DIM_OVERWORLD, "coral", 0, 0);
+$coralBaseX = $coralLoc !== null ? ($coralLoc->x >> 4) : 0;
+$coralBaseZ = $coralLoc !== null ? ($coralLoc->z >> 4) : 0;
+for($cx = $coralBaseX - 24; $cx <= $coralBaseX + 24 && ($coralPiecesFound < 25 || $coralWallFans === 0 || $coralPickles === 0); $cx += 2){
+	for($cz = $coralBaseZ - 24; $cz <= $coralBaseZ + 24 && ($coralPiecesFound < 25 || $coralWallFans === 0 || $coralPickles === 0); $cz += 2){
+		foreach(\Newlandpe\CubiomesGenerator\structure\source\Features::near($owNative, 913997947, $cx, $cz) as $feat){
+			if($feat["type"] !== "coral"){
+				continue;
+			}
+			$fk = "{$feat["x"]}:{$feat["z"]}";
+			if(isset($seenCoralChunks[$fk])){
+				continue;
+			}
+			$seenCoralChunks[$fk] = true;
+			$pieces = $coralPlanner->plan($feat);
+			if($pieces === []){
+				continue;
+			}
+			++$coralPiecesFound;
+			$fx = $feat["x"];
+			$fz = $feat["z"];
+			$touched = [];
+			foreach($pieces as $piece){
+				$pt = $piece->template;
+				foreach($pt->blocks as $idx => $sid){
+					[$lx, $ly, $lz] = $pt->position($idx);
+					$wx = $piece->x + $lx;
+					$wy = $piece->y + $ly;
+					$wz = $piece->z + $lz;
+					if($wy > 62){
+						++$coralAboveSea;
+					}
+					if($wx < $fx - 16 || $wx > $fx + 31 || $wz < $fz - 16 || $wz > $fz + 31){
+						++$coralOutOfRange;
+					}
+					$touched[($wx >> 4) . ":" . ($wz >> 4)] = [$wx >> 4, $wz >> 4];
+					$blk = $coralReg->fromStateId($sid);
+					if($blk instanceof \pocketmine\block\CoralBlock && !$blk->isDead()){
+						++$coralBlocks;
+					}elseif(($blk instanceof \pocketmine\block\Coral || $blk instanceof \pocketmine\block\FloorCoralFan) && !$blk->isDead()){
+						++$coralPlants;
+					}elseif($blk instanceof \pocketmine\block\WallCoralFan && !$blk->isDead()){
+						++$coralWallFans;
+						$opp = \pocketmine\math\Facing::opposite($blk->getFacing());
+						[$odx, $odz] = match($opp){
+							\pocketmine\math\Facing::NORTH => [0, -1],
+							\pocketmine\math\Facing::EAST => [1, 0],
+							\pocketmine\math\Facing::SOUTH => [0, 1],
+							\pocketmine\math\Facing::WEST => [-1, 0],
+							default => [0, 0],
+						};
+						$sx = $lx + $odx;
+						$sz = $lz + $odz;
+						if($sx >= 0 && $sx < $pt->sizeX && $sz >= 0 && $sz < $pt->sizeZ){
+							$supportSid = $pt->blocks[$pt->index($sx, $ly, $sz)] ?? null;
+							if($supportSid !== null && $coralReg->fromStateId($supportSid) instanceof \pocketmine\block\CoralBlock){
+								++$coralWallFansSupported;
+							}
+						}
+					}elseif($blk instanceof \pocketmine\block\SeaPickle){
+						++$coralPickles;
+					}
+				}
+			}
+			foreach($touched as [$tcx, $tcz]){
+				$chunk = new \pocketmine\world\format\Chunk([], false);
+				$coralPlacer->place($chunk, $tcx, $tcz, $pieces);
+				for($bx = 0; $bx < 16; ++$bx){
+					for($bz = 0; $bz < 16; ++$bz){
+						for($y = -64; $y <= 62; ++$y){
+							$sid = $chunk->getBlockStateId($bx, $y, $bz);
+							$blk = $coralReg->fromStateId($sid);
+							if($blk instanceof \pocketmine\block\BaseCoral || $blk instanceof \pocketmine\block\SeaPickle){
+								$layers = $chunk->getSubChunk($y >> 4)->getBlockLayers();
+								if(!isset($layers[1]) || $layers[1]->get($bx, $y & 15, $bz) !== $waterStateId){
+									++$coralDry;
+								}
+							}
+						}
+					}
+				}
+			}
+		}
+	}
+}
+check($coralPiecesFound > 0 && $coralBlocks > 0, "procedural CoralBuilder generated $coralPiecesFound reefs with $coralBlocks coral blocks without templates");
+check($coralPlants > 0 && $coralWallFans > 0 && $coralPickles > 0, "procedural CoralBuilder decorations: plants=$coralPlants wallFans=$coralWallFans pickles=$coralPickles");
+check($coralWallFans === $coralWallFansSupported, "procedural CoralBuilder wall coral fans are all supported ($coralWallFansSupported/$coralWallFans)");
+check($coralAboveSea === 0 && $coralOutOfRange === 0 && $coralDry === 0, "procedural CoralBuilder bounds and waterlogging: aboveSea=$coralAboveSea outOfRange=$coralOutOfRange dry=$coralDry");
+
 echo "-- Java datapack & AncientCity cavern\n";
 $tmpDp = sys_get_temp_dir() . "/cb_dp_test_" . bin2hex(random_bytes(4));
 $dpBase = "$tmpDp/data/minecraft";
@@ -1761,7 +1858,7 @@ for($x = -1; $x <= 2; ++$x){
 			for($bz = 0; $bz < 16; ++$bz){
 				for($y = 0; $y < 62; ++$y){
 					$block = pocketmine\block\RuntimeBlockStateRegistry::getInstance()->fromStateId($world->getChunk($cx, $cz)->getBlockStateId($bx, $y, $bz));
-					if($block instanceof pocketmine\block\Coral || $block instanceof pocketmine\block\FloorCoralFan || $block instanceof pocketmine\block\SeaPickle){
+					if($block instanceof pocketmine\block\BaseCoral || $block instanceof pocketmine\block\SeaPickle){
 						++$plants;
 						$layers = $world->getChunk($cx, $cz)->getSubChunk($y >> 4)->getBlockLayers();
 						$dry += isset($layers[1]) && $layers[1]->get($bx, $y & 15, $bz) === VanillaBlocks::WATER()->getStateId() ? 0 : 1;
