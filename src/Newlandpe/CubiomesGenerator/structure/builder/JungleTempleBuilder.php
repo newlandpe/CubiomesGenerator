@@ -129,11 +129,11 @@ final class JungleTempleBuilder extends ProceduralStructureBuilder{
 			$c->set(1, 1, 2, $hookEast);
 			$c->set(3, 1, 2, $hookWest);
 			$c->set(1, 1, 4, $hookEast);
-			$c->set(9, 1, 4, $hookWest);
+			$c->set(8, 1, 4, $hookWest);
 		}
 		if($tripwire !== $air){
 			$c->set(2, 1, 2, $tripwire);
-			$c->fill(2, 1, 4, 8, 1, 4, $tripwire);
+			$c->fill(2, 1, 4, 7, 1, 4, $tripwire);
 		}
 		if($wire !== $air){
 			$c->set(4, 2, 2, $wire);
