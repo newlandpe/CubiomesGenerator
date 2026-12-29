@@ -71,15 +71,15 @@ final class ChunkTileListener implements Listener{
 		if(!$tile instanceof Chest && !$tile instanceof Barrel){
 			return;
 		}
-		$loot = TileQuery::chestLootAt($x, $z, $pieces);
-		if($loot !== null){
-			LootPopulator::populate($tile, $loot["lootTable"], $loot["lootSeed"], $mcVersion);
-			return;
-		}
-		//structures without cubiomes loot (villages) name their table in the template
 		$table = TileQuery::lootTableAt($x, $y, $z, $pieces);
+		$loot = TileQuery::chestLootAt($x, $z, $pieces);
 		if($table !== null){
-			LootPopulator::populateBedrock($tile, $table, crc32($world->getSeed() . ":$x:$y:$z"));
+			$lootSeed = ($loot !== null && $loot["lootTable"] === $table)
+				? $loot["lootSeed"]
+				: crc32($world->getSeed() . ":$x:$y:$z");
+			LootPopulator::populate($tile, $table, $lootSeed, $mcVersion);
+		}elseif($loot !== null){
+			LootPopulator::populate($tile, $loot["lootTable"], $loot["lootSeed"], $mcVersion);
 		}
 	}
 

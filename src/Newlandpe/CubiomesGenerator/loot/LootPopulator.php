@@ -40,35 +40,53 @@ final class LootPopulator{
 		"jump_boost" => "leaping",
 	];
 
+	/** @var array<string, true> */
+	private static array $nativeUnsupported = [];
+
 	/**
+	 * Generates items using ext-cubiomes when supported, falling back to the
+	 * configured Java 1.21 or Bedrock datapack loot table JSON.
+	 *
 	 * @return list<Item>
 	 */
 	public static function generateItems(string $lootTable, int $lootSeed, int $mcVersion) : array{
-		try{
-			$entries = WorldGenerator::generateLoot($lootTable, $lootSeed, $mcVersion);
-		}catch(ValueError){
-			return [];
-		}
 		$items = [];
-		foreach($entries as $entry){
-			$item = self::toItem($entry);
-			if($item !== null){
-				$items[] = $item;
+		$cacheKey = "$mcVersion:$lootTable";
+		if(!isset(self::$nativeUnsupported[$cacheKey])){
+			try{
+				$entries = WorldGenerator::generateLoot($lootTable, $lootSeed, $mcVersion);
+				foreach($entries as $entry){
+					$item = self::toItem($entry);
+					if($item !== null){
+						$items[] = $item;
+					}
+				}
+			}catch(ValueError){
+				self::$nativeUnsupported[$cacheKey] = true;
 			}
 		}
-		return $items;
+		if($items !== []){
+			return $items;
+		}
+		return self::generateFromDatapack($lootTable, $lootSeed);
+	}
+
+	/** @return list<Item> */
+	public static function generateFromDatapack(string $lootTable, int $lootSeed) : array{
+		$table = StructureLibrary::get()?->lootTable($lootTable);
+		if($table === null){
+			return [];
+		}
+		return JavaLootTable::generate($table, new Random($lootSeed & 0x7fffffff));
 	}
 
 	public static function populate(Container $tile, string $lootTable, int $lootSeed, int $mcVersion) : void{
 		self::fill($tile, self::generateItems($lootTable, $lootSeed, $mcVersion), $lootSeed);
 	}
 
-	/** Fills a container from a Bedrock loot table of the fetched files, if it exists. */
+	/** Fills a container from a Java or Bedrock loot table of the datapack, if it exists. */
 	public static function populateBedrock(Container $tile, string $lootTable, int $lootSeed) : void{
-		$table = StructureLibrary::get()?->lootTable($lootTable);
-		if($table !== null){
-			self::fill($tile, BedrockLootTable::generate($table, new Random($lootSeed & 0x7fffffff)), $lootSeed);
-		}
+		self::fill($tile, self::generateFromDatapack($lootTable, $lootSeed), $lootSeed);
 	}
 
 	/**

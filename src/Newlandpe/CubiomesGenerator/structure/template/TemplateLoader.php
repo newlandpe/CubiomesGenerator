@@ -386,6 +386,9 @@ final class TemplateLoader{
 						$tileItems[$index] = $parsed;
 					}
 				}
+				if($name === "minecraft:structure_block" && !isset($lootTables[$index])){
+					$lootTables[$index] = "chests/woodland_mansion";
+				}
 			}
 		}
 		return new StructureTemplate($sx, $sy, $sz, $blocks, $tiles, $jigsaws, $markers, $tileItems, $lootTables);
