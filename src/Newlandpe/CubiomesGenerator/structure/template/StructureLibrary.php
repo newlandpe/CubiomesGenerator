@@ -238,7 +238,7 @@ final class StructureLibrary{
 			$add("ruin/" . substr($name, 16));
 		}
 
-		return array_values(array_keys($out));
+		return array_keys($out);
 	}
 
 	/** @return list<string> */

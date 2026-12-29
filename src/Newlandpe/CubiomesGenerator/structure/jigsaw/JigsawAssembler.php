@@ -94,7 +94,7 @@ final class JigsawAssembler{
 		$poolDef = $datapack?->templatePool($pool);
 
 		if($depth > $this->maxDepth){
-			if($poolDef !== null && $datapack !== null){
+			if($poolDef !== null){
 				if($depth > $this->maxDepth + 1 || $poolDef->fallback === "" || $poolDef->fallback === "empty"){
 					return null;
 				}
@@ -129,7 +129,7 @@ final class JigsawAssembler{
 		$inside = self::contains($parent, $targetX, $targetY, $targetZ);
 		$vertical = Facing::axis($jigsaw->front) === \pocketmine\math\Axis::Y;
 
-		if($poolDef !== null && $datapack !== null && !$poolDef->isEmpty()){
+		if($poolDef !== null && !$poolDef->isEmpty()){
 			foreach($this->weightedOrder($poolDef->elements) as $entry){
 				if($entry->isEmpty){
 					return null;
