@@ -1,6 +1,4 @@
-# <img src=".github/logo.png" align="right" width="128" alt="CubiomesGenerator logo">CubiomesGenerator
-
-[![Build](https://github.com/newlandpe/CubiomesGenerator/actions/workflows/build.yml/badge.svg)](https://github.com/newlandpe/CubiomesGenerator/actions/workflows/build.yml)
+# <img src=".github/logo.png" align="right" width="128" alt="CubiomesGenerator logo">CubiomesGenerator [![Build](https://github.com/newlandpe/CubiomesGenerator/actions/workflows/build.yml/badge.svg)](https://github.com/newlandpe/CubiomesGenerator/actions/workflows/build.yml)
 
 PocketMine-MP 5.x world generator plugin backed by [`ext-cubiomes`](https://github.com/newlandpe/ext-cubiomes) (`xpple/cubiomes`) for Overworld, Nether, and End terrain, biomes, and structures.
 Requires `ext-cubiomes` and `ext-chunkutils2` enabled in PHP.
