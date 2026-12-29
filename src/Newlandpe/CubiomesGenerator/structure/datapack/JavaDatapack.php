@@ -71,6 +71,12 @@ final class JavaDatapack{
 		return null;
 	}
 
+	public function configuredFeatureDirectory() : ?string{
+		return is_dir("$this->root/worldgen/configured_feature")
+			? "$this->root/worldgen/configured_feature"
+			: null;
+	}
+
 	/** @return array<string, mixed>|null */
 	public function structureConfig(string $name) : ?array{
 		$clean = self::stripNamespace($name);

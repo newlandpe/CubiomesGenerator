@@ -50,44 +50,43 @@ final class Main extends PluginBase{
 	}
 
 	protected function onEnable() : void{
-		//see README for ways to provide templates and BDS tree features
+		//see README for ways to provide a Java Edition datapack (structures and trees)
 		$directory = $this->getDataFolder() . "structures";
 		if(!is_dir($directory)){
 			@mkdir($directory, 0777, true);
 		}
-		$featuresDirectory = $this->getDataFolder() . "features";
-		if(!is_dir($featuresDirectory)){
-			@mkdir($featuresDirectory, 0777, true);
-		}
 
 		$hasStructures = count(scandir($directory) ?: []) > 2;
-		$hasFeatures = count(scandir($featuresDirectory) ?: []) > 2;
 		$datapackDir = $this->getDataFolder() . "datapack";
 		$datapackStructures = "$datapackDir/data/minecraft/structure";
 		$hasDatapack = is_dir("$datapackDir/data/minecraft/worldgen") || is_dir($this->getDataFolder() . "worldgen");
 		$effectiveStructures = $hasStructures ? $directory : (is_dir($datapackStructures) ? $datapackStructures : null);
 		$effectiveDatapack = $hasDatapack ? $datapackDir : null;
+		$configuredFeatures = is_dir("$datapackDir/data/minecraft/worldgen/configured_feature")
+			? "$datapackDir/data/minecraft/worldgen/configured_feature"
+			: (is_dir($this->getDataFolder() . "worldgen/configured_feature")
+				? $this->getDataFolder() . "worldgen/configured_feature"
+				: null);
 
 		if($effectiveStructures === null){
-			$this->getLogger()->notice("No structure templates in $directory: template structures are disabled (procedural structures remain enabled). " .
-				"See README for instructions to provide templates.");
+			$this->getLogger()->notice("No structure templates in $directory or $datapackStructures: template structures are disabled (procedural structures remain enabled). " .
+				"See README for instructions to provide a Java Edition datapack.");
 		}else{
 			StructureLibrary::setDirectory($effectiveStructures, $effectiveDatapack);
 		}
 
-		if(!$hasFeatures){
-			$this->getLogger()->notice("No BDS tree features in $featuresDirectory: using built-in C trees. " .
-				"See README for instructions to extract features from BDS.");
+		if($configuredFeatures === null){
+			$this->getLogger()->notice("No Java configured_feature trees in $datapackDir: using built-in C trees. " .
+				"See README for instructions to provide a Java Edition datapack.");
 		}else{
-			TreeLibrary::setDirectory($featuresDirectory);
+			TreeLibrary::setDirectory($configuredFeatures);
 		}
 
-		if($effectiveStructures !== null || $hasFeatures){
+		if($effectiveStructures !== null || $configuredFeatures !== null){
 			//each worker thread has its own statics; the task precedes any generation task
-			$featuresArg = $hasFeatures ? $featuresDirectory : null;
 			$pool = $this->getServer()->getAsyncPool();
-			$pool->addWorkerStartHook(static function(int $worker) use ($pool, $effectiveStructures, $featuresArg, $effectiveDatapack) : void{
-				$pool->submitTaskToWorker(new SetDirectoryTask($effectiveStructures, $featuresArg, $effectiveDatapack), $worker);
+			$pool->addWorkerStartHook(static function(int $worker) use ($pool, $effectiveStructures, $configuredFeatures, $effectiveDatapack) : void{
+				$pool->submitTaskToWorker(new SetDirectoryTask($effectiveStructures, $configuredFeatures, $effectiveDatapack), $worker);
 			});
 		}
 		$this->getServer()->getPluginManager()->registerEvents(new ChunkTileListener($this->generators), $this);

@@ -47,12 +47,12 @@ abstract class AbstractCubiomesGenerator extends Generator{
 		$this->mcVersion = GeneratorPreset::parseVersion($preset);
 		$this->flags = GeneratorPreset::parseFlags($preset);
 		$this->dimension = $dimension;
-		$useBdsTrees = $dimension === \Cubiomes\DIM_OVERWORLD && TreeLibrary::get() !== null && defined('Cubiomes\\NO_TREES');
-		$nativeFlags = $this->flags | ($useBdsTrees ? \Cubiomes\NO_TREES : 0);
+		$useDatapackTrees = $dimension === \Cubiomes\DIM_OVERWORLD && TreeLibrary::get() !== null && defined('Cubiomes\\NO_TREES');
+		$nativeFlags = $this->flags | ($useDatapackTrees ? \Cubiomes\NO_TREES : 0);
 		$this->native = new WorldGenerator($seed, BlockStateMap::create(), $this->mcVersion, $dimension, $nativeFlags);
 		$this->source = $this->createStructureSource();
 		$this->placer = new StructurePlacer($this->native, $dimension);
-		$this->treePlacer = $useBdsTrees
+		$this->treePlacer = $useDatapackTrees
 			? new TreePlacer($this->native, $seed, Dimension::minY($dimension), Dimension::maxY($dimension))
 			: null;
 	}
