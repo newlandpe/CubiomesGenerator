@@ -2,7 +2,7 @@
 
 [![Build](https://github.com/newlandpe/CubiomesGenerator/actions/workflows/build.yml/badge.svg)](https://github.com/newlandpe/CubiomesGenerator/actions/workflows/build.yml)
 
-PocketMine-MP 5.x world generator plugin backed by [`ext-cubiomes`](https://github.com/newlandpe/ext-cubiomes) (`xpple/cubiomes`) for Overworld, Nether, and End terrain, biomes, structures, and loot.
+PocketMine-MP 5.x world generator plugin backed by [`ext-cubiomes`](https://github.com/newlandpe/ext-cubiomes) (`xpple/cubiomes`) for Overworld, Nether, and End terrain, biomes, and structures.
 Requires `ext-cubiomes` and `ext-chunkutils2` enabled in PHP.
 
 ## Quick start
@@ -14,7 +14,7 @@ level-type=cubiomes
 generator-settings=1.21
 ```
 
-To enable template-based structures (villages, mansions, ancient cities, trial chambers, bastions, end cities, etc.), vanilla Java Edition trees (including 2×2 mega jungle, mega spruce, mega pine, fancy oak, cherry, and mangrove trees), and vegetation across Overworld, Nether, and End (flowers, tall grasses, pink petals, bamboo, huge mushrooms, Nether fungi, and chorus plants), place a vanilla Java Edition datapack inside `plugin_data/CubiomesGenerator/datapack/` (so `data/minecraft/structure/` and `data/minecraft/worldgen/` exist). Trees and vegetation are generated directly from the datapack's `worldgen/configured_feature/` definitions. Procedural structures (pyramids, temples, monuments, mineshafts, strongholds, fortresses, buried treasure, geodes, coral reefs, and more) work out of the box without a datapack.
+To enable template-based structures (villages, mansions, ancient cities, trial chambers, bastions, end cities, etc.), vanilla Java Edition trees (including 2×2 mega jungle, mega spruce, mega pine, fancy oak, cherry, and mangrove trees), and vegetation across Overworld, Nether, and End (flowers, tall grasses, pink petals, bamboo, huge mushrooms, Nether fungi, and chorus plants), place a vanilla Java Edition datapack inside `plugin_data/CubiomesGenerator/datapack/` (so `data/minecraft/structure/`, `data/minecraft/loot_table/`, and `data/minecraft/worldgen/` exist). Trees and vegetation are generated directly from the datapack's `worldgen/configured_feature/` definitions. Procedural structures (pyramids, temples, monuments, mineshafts, strongholds, fortresses, buried treasure, geodes, coral reefs, and more) work out of the box without a datapack.
 
 ## Commands
 

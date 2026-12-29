@@ -2,7 +2,7 @@
 
 Procedural structures are **always enabled**, even when `plugin_data/CubiomesGenerator/structures/` is empty. Template-based structures are enabled automatically once template files are present in that directory.
 
-Container loot (chests, barrels, and jungle temple dispensers) is generated deterministically from the world seed using `ext-cubiomes` loot tables.
+Container loot (chests, barrels, and jungle temple dispensers) is generated deterministically from the world seed using Java Edition datapack loot tables (`datapack/data/minecraft/loot_table/`).
 
 ## Structure matrix
 
