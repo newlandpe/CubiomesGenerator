@@ -1838,6 +1838,66 @@ $foundationFilled = $cavChunk->getBlockStateId(6, -52, 6) === $dsId && $cavChunk
 check($cavAir > 100 && $bedrockIntact && $floorPreserved && $foundationFilled,
 	"PlacedPiece::CARVE_CAVERN carves cavern (air=$cavAir), keeps solid pieces, fills foundation, and protects bedrock");
 
+// PlacedPiece::BEARD_THIN (interior clearing, sloped bevel, tapered grassy mound, cliff cap)
+$btDirtId = VanillaBlocks::DIRT()->getStateId();
+$btGrassId = VanillaBlocks::GRASS()->getStateId();
+$btStoneId = VanillaBlocks::STONE()->getStateId();
+$btSlabId = VanillaBlocks::SANDSTONE()->getStateId();
+$btTpl = new StructureTemplate(4, 4, 4, [
+	(0 * 4 + 0) * 4 + 0 => $btSlabId,
+	(1 * 4 + 0) * 4 + 0 => $btSlabId,
+	(2 * 4 + 0) * 4 + 0 => $btSlabId,
+	(3 * 4 + 0) * 4 + 0 => $btSlabId,
+	(0 * 4 + 0) * 4 + 1 => $btSlabId,
+	(1 * 4 + 0) * 4 + 1 => $btSlabId,
+	(2 * 4 + 0) * 4 + 1 => $btSlabId,
+	(3 * 4 + 0) * 4 + 1 => $btSlabId,
+	(0 * 4 + 0) * 4 + 2 => $btSlabId,
+	(1 * 4 + 0) * 4 + 2 => $btSlabId,
+	(2 * 4 + 0) * 4 + 2 => $btSlabId,
+	(3 * 4 + 0) * 4 + 2 => $btSlabId,
+	(0 * 4 + 0) * 4 + 3 => $btSlabId,
+	(1 * 4 + 0) * 4 + 3 => $btSlabId,
+	(2 * 4 + 0) * 4 + 3 => $btSlabId,
+	(3 * 4 + 0) * 4 + 3 => $btSlabId,
+]);
+// Find a column in seed 913997947 where surface height is tall (cliff test)
+$btNative = new \Cubiomes\WorldGenerator(913997947, blockMap(), \Cubiomes\MC_1_21, \Cubiomes\DIM_OVERWORLD);
+$btCliffX = -3268;
+$btCliffZ = 5583; // surface ~98
+$btPieceY = 71; // piece y=71..74, top=75, surface=98 > top+14=89 -> tall cliff!
+$btChunkX = $btCliffX >> 4;
+$btChunkZ = $btCliffZ >> 4;
+$btChunk = $makeEmptyChunk();
+for($bx = 0; $bx < 16; ++$bx){
+	for($bz = 0; $bz < 16; ++$bz){
+		for($by = 64; $by <= 100; ++$by){
+			$btChunk->setBlockStateId($bx, $by, $bz, $btStoneId);
+		}
+	}
+}
+$btPlacer = new StructurePlacer($btNative);
+$btPiece = new PlacedPiece($btTpl, $btCliffX - 2, $btPieceY, $btCliffZ - 2, PlacedPiece::BEARD_THIN | PlacedPiece::FOUNDATION, $btDirtId);
+$btPlacer->place($btChunk, $btChunkX, $btChunkZ, [$btPiece]);
+$lx = $btCliffX & 15;
+$lz = $btCliffZ & 15;
+$btInteriorClear = $btChunk->getBlockStateId($lx, $btPieceY + 1, $lz) === Block::EMPTY_STATE_ID
+	&& $btChunk->getBlockStateId($lx, $btPieceY + 2, $lz) === Block::EMPTY_STATE_ID
+	&& $btChunk->getBlockStateId($lx, $btPieceY + 3, $lz) === Block::EMPTY_STATE_ID;
+$btFloorPlaced = $btChunk->getBlockStateId($lx, $btPieceY, $lz) === $btSlabId;
+$btCliffPreserved = $btChunk->getBlockStateId($lx, $btPieceY + 4 + 8, $lz) === $btStoneId
+	&& $btChunk->getBlockStateId($lx, 95, $lz) === $btStoneId;
+
+// Mound test on empty air below piece
+$btMoundChunk = $makeEmptyChunk();
+$btMoundPiece = new PlacedPiece($btTpl, 6, 70, 6, PlacedPiece::BEARD_THIN | PlacedPiece::FOUNDATION, $btDirtId);
+$btPlacer->place($btMoundChunk, 0, 0, [$btMoundPiece]);
+$btMoundGrass = $btMoundChunk->getBlockStateId(5, 69, 7) === $btGrassId
+	&& $btMoundChunk->getBlockStateId(4, 68, 7) === $btGrassId
+	&& $btMoundChunk->getBlockStateId(5, 68, 7) === $btDirtId;
+check($btInteriorClear && $btFloorPlaced && $btCliffPreserved && $btMoundGrass,
+	"PlacedPiece::BEARD_THIN clears interior=$btInteriorClear, places floor=$btFloorPlaced, preserves tall cliff=$btCliffPreserved, tapers grassy mound=$btMoundGrass");
+
 $directory = $argv[1] ?? __DIR__ . "/../structures";
 if(!is_dir($directory)){
 	echo "\n(no templates in $directory: skipping the tests which need them)\n";
