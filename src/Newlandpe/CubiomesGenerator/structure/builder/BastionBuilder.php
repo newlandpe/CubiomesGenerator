@@ -26,6 +26,7 @@ final class BastionBuilder extends TemplateStructureBuilder{
 			default => "bastion/bridge/starting_pieces/entrance_base",
 		};
 		$start = $this->template($startName);
+		$start = $this->applyStartProcessor($start, "bastion/starts", $startName, $random);
 		if($start === null){
 			return [];
 		}

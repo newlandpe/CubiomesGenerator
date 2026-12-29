@@ -9,6 +9,7 @@ use Newlandpe\CubiomesGenerator\structure\jigsaw\JigsawAssembler;
 use Newlandpe\CubiomesGenerator\structure\placement\PlacedPiece;
 use pocketmine\block\VanillaBlocks;
 use pocketmine\utils\Random;
+use function count;
 use function max;
 
 final class VillageBuilder extends TemplateStructureBuilder{
@@ -28,15 +29,20 @@ final class VillageBuilder extends TemplateStructureBuilder{
 		};
 		$variant = $this->native->getStructureVariant("village", $x, $z);
 		$start = null;
+		$startName = null;
 		if($variant !== null){
 			$centerName = match($style){
 				"plains" => $variant["start"] === 0 ? "plains_fountain_01" : "plains_meeting_point_{$variant["start"]}",
 				default => "{$style}_meeting_point_{$variant["start"]}",
 			};
 			if($variant["abandoned"]){
-				$start = $this->template("village/$style/zombie/town_centers/$centerName");
+				$startName = "village/$style/zombie/town_centers/$centerName";
+				$start = $this->template($startName);
 			}
-			$start ??= $this->template("village/$style/town_centers/$centerName");
+			if($start === null){
+				$startName = "village/$style/town_centers/$centerName";
+				$start = $this->template($startName);
+			}
 		}
 		if($start === null){
 			$pool = [];
@@ -46,10 +52,19 @@ final class VillageBuilder extends TemplateStructureBuilder{
 			if($pool === []){
 				$pool = $this->pool("village/$style/town_centers");
 			}
-			$start = $this->pick($random, $pool);
+			if($pool !== []){
+				$startName = $pool[$random->nextBoundedInt(count($pool))];
+				$start = $this->template($startName);
+			}
 		}
 		if($start === null){
 			return [];
+		}
+		if($startName !== null){
+			$start = $this->applyStartProcessor($start, "village/$style/town_centers", $startName, $random);
+			if($start === null){
+				return [];
+			}
 		}
 		$rotation = $variant !== null ? ($variant["rotation"] & 3) : $random->nextBoundedInt(4);
 		$start = $start->rotated($rotation);

@@ -150,6 +150,20 @@ final class JavaDatapack{
 		return $this->processor->apply($template, $processorList, $random);
 	}
 
+	public function processorFor(string $poolName, string $location) : ?string{
+		$pool = $this->templatePool($poolName);
+		if($pool === null){
+			return null;
+		}
+		$target = self::stripNamespace($location);
+		foreach($pool->elements as $entry){
+			if(!$entry->isEmpty && $entry->location === $target){
+				return $entry->processors;
+			}
+		}
+		return null;
+	}
+
 	/** @param array<mixed> $element */
 	private function parseElement(array $element, int $weight) : ?TemplatePoolEntry{
 		$typeRaw = $element["element_type"] ?? "";

@@ -8,6 +8,7 @@ use Newlandpe\CubiomesGenerator\structure\StructureRequest;
 use Newlandpe\CubiomesGenerator\structure\jigsaw\JigsawAssembler;
 use Newlandpe\CubiomesGenerator\structure\placement\PlacedPiece;
 use pocketmine\utils\Random;
+use function count;
 use function hash;
 use function hexdec;
 use function max;
@@ -23,17 +24,35 @@ final class TrialChambersBuilder extends TemplateStructureBuilder{
 			return [];
 		}
 		$variant = $this->native->getStructureVariant("trial_chambers", $x, $z);
+		$startName = null;
 		if($variant !== null){
 			$startIdx = 1 + ($variant["start"] & 1);
-			$start = $this->template("trial_chambers/corridor/end_$startIdx")
-				?? $this->pick($random, $this->pool("trial_chambers/corridor"));
+			$startName = "trial_chambers/corridor/end_$startIdx";
+			$start = $this->template($startName);
+			if($start === null){
+				$pool = $this->pool("trial_chambers/corridor");
+				if($pool !== []){
+					$startName = $pool[$random->nextBoundedInt(count($pool))];
+					$start = $this->template($startName);
+				}
+			}
 			$rot = $variant["rotation"] & 3;
 			$y = max(-45, min(-15, $variant["y"]));
 		}else{
-			$start = $this->template("trial_chambers/corridor/end_1")
-				?? $this->pick($random, $this->pool("trial_chambers/corridor"));
+			$startName = "trial_chambers/corridor/end_1";
+			$start = $this->template($startName);
+			if($start === null){
+				$pool = $this->pool("trial_chambers/corridor");
+				if($pool !== []){
+					$startName = $pool[$random->nextBoundedInt(count($pool))];
+					$start = $this->template($startName);
+				}
+			}
 			$rot = $random->nextBoundedInt(4);
 			$y = -20;
+		}
+		if($startName !== null){
+			$start = $this->applyStartProcessor($start, "trial_chambers/chamber/end", $startName, $random);
 		}
 		if($start === null){
 			return [];

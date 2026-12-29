@@ -48,6 +48,18 @@ abstract class TemplateStructureBuilder implements StructureBuilder{
 		return $names === [] ? null : $this->template($names[$random->nextBoundedInt(count($names))]);
 	}
 
+	protected function applyStartProcessor(?StructureTemplate $template, string $poolName, string $location, Random $random) : ?StructureTemplate{
+		if($template === null){
+			return null;
+		}
+		$datapack = $this->library?->datapack();
+		if($datapack === null){
+			return $template;
+		}
+		$proc = $datapack->processorFor($poolName, $location);
+		return $proc !== null ? $datapack->applyProcessors($template, $proc, $random) : $template;
+	}
+
 	/**
 	 * @return list<array{x: int, z: int, lootTable: string, lootSeed: int}>
 	 */
