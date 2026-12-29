@@ -14,6 +14,7 @@ use pocketmine\math\Facing;
 use pocketmine\utils\Random;
 use function array_slice;
 use function count;
+use function is_int;
 use function max;
 use function min;
 use function reset;
@@ -86,7 +87,9 @@ final class CoralBuilder extends ProceduralStructureBuilder{
 			return true;
 		};
 
-		$formations = 3 + $random->nextBoundedInt(4);
+		$formations = isset($request->data["coralCount"]) && is_int($request->data["coralCount"])
+			? max(1, min(20, $request->data["coralCount"]))
+			: (3 + $random->nextBoundedInt(4));
 		for($i = 0; $i < $formations; ++$i){
 			$ox = $request->x + $random->nextBoundedInt(16);
 			$oz = $request->z + $random->nextBoundedInt(16);

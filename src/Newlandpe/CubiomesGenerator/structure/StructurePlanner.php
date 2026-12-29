@@ -101,7 +101,7 @@ final class StructurePlanner{
 	}
 
 	/**
-	 * @param array{type: string, x: int, z: int, y?: int, rotation?: int, fossilIndex?: int, sx?: int, sy?: int, sz?: int, numOreBlocks?: int, fixed?: bool} $structure an entry of getStructuresForChunk() or Features::near()
+	 * @param array{type: string, x: int, z: int, y?: int, rotation?: int, fossilIndex?: int, sx?: int, sy?: int, sz?: int, numOreBlocks?: int, fixed?: bool, coralCount?: int} $structure an entry of getStructuresForChunk() or Features::near()
 	 * @return list<PlacedPiece> empty for structures without templates
 	 */
 	public function plan(array $structure) : array{
