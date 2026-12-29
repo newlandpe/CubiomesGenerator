@@ -978,6 +978,70 @@ foreach($shList as $shPos){
 check($shPortalFrames === 12 && $shHasSpawner && $shHasLava && $shHasBookshelf && $shHasLadder && $shHasCobweb && $shHasBars && $shHasIronDoor,
 	"StrongholdBuilder has portal room (12 frames+spawner+lava), library (bookshelves+ladder+cobwebs), and prison hall (bars+iron door)");
 
+$msHasDomeRoom = $msHasCrossingTorches = $msHasCobwebs = $msHasBeams = false;
+$msChestCount = 0;
+$msDirtId = VanillaBlocks::DIRT()->getStateId();
+$msCobwebId = VanillaBlocks::COBWEB()->getStateId();
+$msOakFenceId = VanillaBlocks::OAK_FENCE()->getStateId();
+$msDarkFenceId = VanillaBlocks::DARK_OAK_FENCE()->getStateId();
+$msChestType = VanillaBlocks::CHEST()->getTypeId();
+$msTorchType = VanillaBlocks::TORCH()->getTypeId();
+for($mcx = -40; $mcx <= 40; $mcx += 4){
+	for($mcz = -40; $mcz <= 40; $mcz += 4){
+		foreach($owNative->getStructuresForChunk($mcx, $mcz) as $ms){
+			if($ms["type"] !== "mineshaft"){
+				continue;
+			}
+			$msPieces = (new \Newlandpe\CubiomesGenerator\structure\builder\MineshaftBuilder($owNative))->build(
+				new \Newlandpe\CubiomesGenerator\structure\StructureRequest("mineshaft", $ms["x"], $ms["z"], []),
+				new \pocketmine\utils\Random(1)
+			);
+			foreach($msPieces as $mp){
+				$mt = $mp->template;
+				foreach($mt->tileBlocks as $tb){
+					if($tb->getTypeId() === $msChestType) ++$msChestCount;
+				}
+				// MS_ROOM check: dirt floor with fewer blocks on top layer (domed ceiling)
+				if($mt->sizeX >= 7 && $mt->sizeZ >= 7 && $mt->sizeY >= 5){
+					$y0Dirt = $topCount = 0;
+					foreach($mt->blocks as $idx => $id){
+						[, $ly, ] = $mt->position($idx);
+						if($ly === 0 && $id === $msDirtId) ++$y0Dirt;
+						if($ly === $mt->sizeY - 1) ++$topCount;
+					}
+					if($y0Dirt === $mt->sizeX * $mt->sizeZ && $topCount > 0 && $topCount < $y0Dirt){
+						$msHasDomeRoom = true;
+					}
+				}
+				// MS_CROSSING check: 5x5 (or wider) with >= 4 wall torches and corner columns
+				if($mt->sizeX === 5 && $mt->sizeZ === 5 && $mt->sizeY >= 4){
+					$torches = 0;
+					foreach($mt->blocks as $id){
+						if($reg->fromStateId($id)->getTypeId() === $msTorchType) ++$torches;
+					}
+					$hasCorners = isset($mt->blocks[$mt->index(0, 1, 0)])
+						&& isset($mt->blocks[$mt->index(4, 1, 0)])
+						&& isset($mt->blocks[$mt->index(0, 1, 4)])
+						&& isset($mt->blocks[$mt->index(4, 1, 4)]);
+					if($torches >= 4 && $hasCorners){
+						$msHasCrossingTorches = true;
+					}
+				}
+				// Corridor cobwebs & fence beams
+				foreach($mt->blocks as $id){
+					if($id === $msCobwebId) $msHasCobwebs = true;
+					if($id === $msOakFenceId || $id === $msDarkFenceId) $msHasBeams = true;
+				}
+			}
+			if($msHasDomeRoom && $msHasCrossingTorches && $msHasCobwebs && $msHasBeams && $msChestCount >= 1){
+				break 3;
+			}
+		}
+	}
+}
+check($msHasDomeRoom && $msHasCrossingTorches && $msHasCobwebs && $msHasBeams && $msChestCount >= 1,
+	"MineshaftBuilder has dome=$msHasDomeRoom crossTorches=$msHasCrossingTorches cobwebs=$msHasCobwebs beams=$msHasBeams chests=$msChestCount");
+
 $directory = $argv[1] ?? __DIR__ . "/../structures";
 if(!is_dir($directory)){
 	echo "\n(no templates in $directory: skipping the tests which need them)\n";
