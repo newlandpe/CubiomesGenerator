@@ -648,6 +648,169 @@ $updated = $ev->getPackets()[0];
 $dis = \pocketmine\network\mcpe\protocol\serializer\AvailableCommandsPacketDisassembler::disassemble($updated);
 check(count($dis->commandData) === 1 && count($dis->commandData[0]->overloads) === 2, "LocateCommandPacketListener adds 2 Bedrock overloads");
 
+echo "-- Vanilla procedural structure builders\n";
+$canvas = new \Newlandpe\CubiomesGenerator\structure\builder\PieceCanvas(3, 3, 3);
+$canvas->fillHollow(0, 0, 0, 2, 2, 2, VanillaBlocks::STONE()->getStateId(), Block::EMPTY_STATE_ID);
+$canvas->set(1, 0, 1, VanillaBlocks::DIRT()->getStateId());
+$canvasTpl = $canvas->toTemplate(1);
+check($canvas->get(1, 1, 1) === Block::EMPTY_STATE_ID && $canvasTpl->sizeX === 3 && count($canvasTpl->blocks) === 27,
+	"PieceCanvas fillHollow and rotate");
+
+$hutRes = \Newlandpe\CubiomesGenerator\locate\StructureLocator::locate($owNative, 913997947, \Cubiomes\DIM_OVERWORLD, "swamp_hut", 0, 0);
+$hutPieces = $hutRes !== null ? (new \Newlandpe\CubiomesGenerator\structure\builder\SwampHutBuilder($owNative))->build(
+	new \Newlandpe\CubiomesGenerator\structure\StructureRequest("swamp_hut", $hutRes->x, $hutRes->z, []),
+	new \pocketmine\utils\Random(123)
+) : [];
+$hutHasStairs = $hutHasCauldron = $hutHasTable = $hutHasPot = false;
+if($hutPieces !== []){
+	$reg = RuntimeBlockStateRegistry::getInstance();
+	foreach($hutPieces[0]->template->blocks as $id){
+		$b = $reg->fromStateId($id);
+		if($b instanceof Stair && $b->getTypeId() === VanillaBlocks::SPRUCE_STAIRS()->getTypeId()) $hutHasStairs = true;
+		if($b->getTypeId() === VanillaBlocks::CAULDRON()->getTypeId()) $hutHasCauldron = true;
+		if($b->getTypeId() === VanillaBlocks::CRAFTING_TABLE()->getTypeId()) $hutHasTable = true;
+	}
+	foreach($hutPieces[0]->template->tileBlocks as $tb){
+		if($tb instanceof \pocketmine\block\FlowerPot && $tb->getPlant()?->getTypeId() === VanillaBlocks::RED_MUSHROOM()->getTypeId()){
+			$hutHasPot = true;
+		}
+	}
+}
+check($hutHasStairs && $hutHasCauldron && $hutHasTable && $hutHasPot,
+	"SwampHutBuilder has spruce stair roof, cauldron, crafting table, and potted red mushroom");
+
+$wellRes = \Newlandpe\CubiomesGenerator\locate\StructureLocator::locate($owNative, 913997947, \Cubiomes\DIM_OVERWORLD, "desert_well", 0, 0, 12800);
+$wellPieces = [];
+if($wellRes !== null){
+	$wellPieces = (new \Newlandpe\CubiomesGenerator\structure\builder\DesertWellBuilder($owNative))->build(
+		new \Newlandpe\CubiomesGenerator\structure\StructureRequest("desert_well", $wellRes->x, $wellRes->z, []),
+		new \pocketmine\utils\Random(456)
+	);
+}
+if($wellPieces === []){
+	// fallback to any dry spot for geometry verification
+	$wellRes = \Newlandpe\CubiomesGenerator\locate\BiomeLocator::locate($owNative, \Cubiomes\DIM_OVERWORLD, "desert", 0, 0);
+	if($wellRes !== null){
+		$wellPieces = (new \Newlandpe\CubiomesGenerator\structure\builder\DesertWellBuilder($owNative))->build(
+			new \Newlandpe\CubiomesGenerator\structure\StructureRequest("desert_well", $wellRes->x, $wellRes->z, []),
+			new \pocketmine\utils\Random(456)
+		);
+	}
+}
+$wellWaterY2 = 0;
+$wellSlabs = 0;
+if($wellPieces !== []){
+	$wt = $wellPieces[0]->template;
+	$reg = RuntimeBlockStateRegistry::getInstance();
+	foreach($wt->blocks as $idx => $id){
+		[, $ly, ] = $wt->position($idx);
+		if($ly === 2 && $id === VanillaBlocks::WATER()->getStateId()) ++$wellWaterY2;
+		if($reg->fromStateId($id) instanceof \pocketmine\block\Slab) ++$wellSlabs;
+	}
+}
+check($wellWaterY2 === 5 && $wellSlabs >= 12, "DesertWellBuilder has cross water basin ($wellWaterY2) and sandstone slabs ($wellSlabs)");
+
+$dpRes = \Newlandpe\CubiomesGenerator\locate\StructureLocator::locate($owNative, 913997947, \Cubiomes\DIM_OVERWORLD, "desert_pyramid", 0, 0, 12800);
+$dpPieces = $dpRes !== null ? (new \Newlandpe\CubiomesGenerator\structure\builder\DesertPyramidBuilder($owNative))->build(
+	new \Newlandpe\CubiomesGenerator\structure\StructureRequest("desert_pyramid", $dpRes->x, $dpRes->z, []),
+	new \pocketmine\utils\Random(789)
+) : [];
+$dpTnt = $dpStairs = $dpOrange = $dpBlue = $dpPlate = 0;
+if($dpPieces !== []){
+	$reg = RuntimeBlockStateRegistry::getInstance();
+	$tntId = JavaBlockTranslator::fromString("minecraft:tnt")?->getStateId();
+	$plateId = JavaBlockTranslator::fromString("minecraft:stone_pressure_plate")?->getStateId();
+	$orangeId = VanillaBlocks::STAINED_CLAY()->setColor(\pocketmine\block\utils\DyeColor::ORANGE)->getStateId();
+	$blueId = VanillaBlocks::STAINED_CLAY()->setColor(\pocketmine\block\utils\DyeColor::BLUE)->getStateId();
+	foreach($dpPieces[0]->template->blocks as $id){
+		if($id === $tntId) ++$dpTnt;
+		if($id === $plateId) ++$dpPlate;
+		if($id === $orangeId) ++$dpOrange;
+		if($id === $blueId) ++$dpBlue;
+		if($reg->fromStateId($id) instanceof Stair) ++$dpStairs;
+	}
+}
+check($dpPieces !== [] && count($dpPieces[0]->template->tileBlocks) === 4 && $dpTnt === 9 && $dpPlate === 1 && $dpStairs > 0 && $dpOrange > 0 && $dpBlue === 1,
+	"DesertPyramidBuilder has 4 chests, 9 TNT, pressure plate, stairs, and terracotta emblem");
+
+$jtRes = \Newlandpe\CubiomesGenerator\locate\StructureLocator::locate($owNative, 913997947, \Cubiomes\DIM_OVERWORLD, "jungle_temple", 0, 0, 12800);
+$jtPieces = $jtRes !== null ? (new \Newlandpe\CubiomesGenerator\structure\builder\JungleTempleBuilder($owNative))->build(
+	new \Newlandpe\CubiomesGenerator\structure\StructureRequest("jungle_temple", $jtRes->x, $jtRes->z, []),
+	new \pocketmine\utils\Random(101)
+) : [];
+$jtCobble = $jtMossy = $jtHooks = $jtLevers = $jtRepeaters = 0;
+if($jtPieces !== []){
+	$cobbleId = VanillaBlocks::COBBLESTONE()->getStateId();
+	$mossyId = JavaBlockTranslator::fromString("minecraft:mossy_cobblestone")?->getStateId();
+	$reg = RuntimeBlockStateRegistry::getInstance();
+	foreach($jtPieces[0]->template->blocks as $id){
+		if($id === $cobbleId) ++$jtCobble;
+		if($id === $mossyId) ++$jtMossy;
+		$b = $reg->fromStateId($id);
+		if($b instanceof \pocketmine\block\TripwireHook) ++$jtHooks;
+		if($b instanceof \pocketmine\block\Lever) ++$jtLevers;
+		if($b instanceof \pocketmine\block\RedstoneRepeater) ++$jtRepeaters;
+	}
+}
+check($jtPieces !== [] && $jtCobble > 0 && $jtMossy > 0 && $jtHooks === 4 && $jtLevers === 3 && $jtRepeaters === 1 && count($jtPieces[0]->template->tileBlocks) === 4,
+	"JungleTempleBuilder has mossy cobble, 4 tripwire hooks, 3 levers, repeater, and 4 containers");
+
+$geodeFoundCrystal = false;
+$geodeHasAll = false;
+for($seed = 1; $seed <= 20 && !$geodeFoundCrystal; ++$seed){
+	$gp = (new \Newlandpe\CubiomesGenerator\structure\builder\GeodeBuilder($owNative))->build(
+		new \Newlandpe\CubiomesGenerator\structure\StructureRequest("geode", 0, 0, []),
+		new \pocketmine\utils\Random($seed)
+	);
+	$gBasalt = $gCalcite = $gBudding = $gCrystal = 0;
+	$basaltId = JavaBlockTranslator::fromString("minecraft:smooth_basalt")?->getStateId();
+	$calciteId = VanillaBlocks::CALCITE()->getStateId();
+	$buddingId = VanillaBlocks::BUDDING_AMETHYST()->getStateId();
+	$reg = RuntimeBlockStateRegistry::getInstance();
+	foreach($gp[0]->template->blocks as $id){
+		if($id === $basaltId) ++$gBasalt;
+		if($id === $calciteId) ++$gCalcite;
+		if($id === $buddingId) ++$gBudding;
+		if($reg->fromStateId($id) instanceof \pocketmine\block\AmethystCluster) ++$gCrystal;
+	}
+	if($gBasalt > 0 && $gCalcite > 0 && $gBudding > 0){
+		$geodeHasAll = true;
+	}
+	if($gCrystal > 0){
+		$geodeFoundCrystal = true;
+	}
+}
+check($geodeHasAll && $geodeFoundCrystal, "GeodeBuilder produces smooth basalt, calcite, budding amethyst, and crystals");
+
+$islandCountTop = 0;
+$islandCountBot = 0;
+for($ex = 300; $ex <= 900 && $islandCountTop === 0; $ex += 32){
+	if($endNative->getSurfaceHeight($ex + 8, 8) >= 20){
+		continue;
+	}
+	$ip = (new \Newlandpe\CubiomesGenerator\structure\builder\EndIslandBuilder($endNative))->build(
+		new \Newlandpe\CubiomesGenerator\structure\StructureRequest("end_island", $ex, 0, []),
+		new \pocketmine\utils\Random(1)
+	);
+	if($ip === []){
+		continue;
+	}
+	$it = $ip[0]->template;
+	foreach($it->blocks as $idx => $_){
+		[, $ly, ] = $it->position($idx);
+		if($ly === $it->sizeY - 1) ++$islandCountTop;
+		if($ly === 0) ++$islandCountBot;
+	}
+}
+check($islandCountTop > $islandCountBot && $islandCountBot > 0, "EndIslandBuilder forms inverted cone (top=$islandCountTop, bottom=$islandCountBot)");
+
+$btPieces = (new \Newlandpe\CubiomesGenerator\structure\builder\BuriedTreasureBuilder($owNative))->build(
+	new \Newlandpe\CubiomesGenerator\structure\StructureRequest("buried_treasure", 0, 0, []),
+	new \pocketmine\utils\Random(1)
+);
+check($btPieces !== [] && $btPieces[0]->template->sizeX === 3 && count($btPieces[0]->template->tileBlocks) === 1,
+	"BuriedTreasureBuilder encases chest in 3x3x3 shell");
+
 $directory = $argv[1] ?? __DIR__ . "/../structures";
 if(!is_dir($directory)){
 	echo "\n(no templates in $directory: skipping the tests which need them)\n";
