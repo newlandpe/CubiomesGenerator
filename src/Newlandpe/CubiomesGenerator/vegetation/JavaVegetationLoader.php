@@ -171,8 +171,10 @@ final class JavaVegetationLoader{
 		if($placementKind === "ground" && $sampleBlock !== null){
 			if($sampleBlock instanceof WaterLily){
 				$placementKind = "water_surface";
-			}elseif($sampleBlock instanceof Cactus || $sampleBlock instanceof DeadBush){
+			}elseif($sampleBlock instanceof Cactus){
 				$placementKind = "sand";
+			}elseif($sampleBlock instanceof DeadBush){
+				$placementKind = "dead_bush";
 			}elseif($sampleBlock->getTypeId() === BlockTypeIds::RED_MUSHROOM || $sampleBlock->getTypeId() === BlockTypeIds::BROWN_MUSHROOM){
 				$placementKind = "mushroom";
 			}
