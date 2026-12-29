@@ -43,7 +43,6 @@ final class VegetationPlacer{
 	private readonly int $dirtId;
 	private readonly int $podzolId;
 	private readonly int $waterId;
-	private readonly int $endStoneId;
 	private readonly int $crimsonNyliumId;
 	private readonly int $warpedNyliumId;
 	private readonly int $chorusPlantId;
@@ -75,7 +74,6 @@ final class VegetationPlacer{
 		$this->dirtId = VanillaBlocks::DIRT()->getStateId();
 		$this->podzolId = VanillaBlocks::PODZOL()->getStateId();
 		$this->waterId = VanillaBlocks::WATER()->getStateId();
-		$this->endStoneId = VanillaBlocks::END_STONE()->getStateId();
 		$this->crimsonNyliumId = VanillaBlocks::CRIMSON_NYLIUM()->getStateId();
 		$this->warpedNyliumId = VanillaBlocks::WARPED_NYLIUM()->getStateId();
 		$this->chorusPlantId = VanillaBlocks::CHORUS_PLANT()->getStateId();
@@ -105,7 +103,6 @@ final class VegetationPlacer{
 		$biome = $this->native->getJavaBiomeAt($bx + 8, max($this->minY, min($this->maxY, $centerH)), $bz + 8);
 		$rng = self::rng($this->seed, "java_veg:$chunkX:$chunkZ");
 
-		/** @var list<array{string, int}> $patches */
 		$patches = match($biome){
 			// plains
 			1 => [
@@ -287,10 +284,7 @@ final class VegetationPlacer{
 				if($chance >= $threshold){
 					continue;
 				}
-				$feat = ($pickRed ? $red : $brown) ?? $red ?? $brown;
-				if($feat === null){
-					continue;
-				}
+				$feat = $pickRed ? ($red ?? $brown) : ($brown ?? $red);
 				$this->placeHugeMushroom($chunk, $chunkX, $chunkZ, $wx, $groundY + 1, $wz, $height, $feat->config);
 			}
 		}

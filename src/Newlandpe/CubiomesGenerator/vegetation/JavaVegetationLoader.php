@@ -6,11 +6,10 @@ namespace Newlandpe\CubiomesGenerator\vegetation;
 
 use Newlandpe\CubiomesGenerator\block\JavaBlockTranslator;
 use pocketmine\block\Block;
-use pocketmine\block\BrownMushroom;
+use pocketmine\block\BlockTypeIds;
 use pocketmine\block\Cactus;
 use pocketmine\block\DeadBush;
 use pocketmine\block\DoublePlant;
-use pocketmine\block\RedMushroom;
 use pocketmine\block\WaterLily;
 use function basename;
 use function file_get_contents;
@@ -174,7 +173,7 @@ final class JavaVegetationLoader{
 				$placementKind = "water_surface";
 			}elseif($sampleBlock instanceof Cactus || $sampleBlock instanceof DeadBush){
 				$placementKind = "sand";
-			}elseif($sampleBlock instanceof RedMushroom || $sampleBlock instanceof BrownMushroom){
+			}elseif($sampleBlock->getTypeId() === BlockTypeIds::RED_MUSHROOM || $sampleBlock->getTypeId() === BlockTypeIds::BROWN_MUSHROOM){
 				$placementKind = "mushroom";
 			}
 		}
