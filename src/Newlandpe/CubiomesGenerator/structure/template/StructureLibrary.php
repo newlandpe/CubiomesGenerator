@@ -15,6 +15,7 @@ use function is_file;
 use function json_decode;
 use function preg_match;
 use function scandir;
+use function str_ends_with;
 use function str_replace;
 use function str_starts_with;
 use function strlen;
@@ -99,20 +100,43 @@ final class StructureLibrary{
 	}
 
 	/**
-	 * A Bedrock loot table from loot_tables/ next to the structures folder.
+	 * A Java (loot_table/) or Bedrock (loot_tables/) loot table next to the
+	 * structures folder or inside the configured Java datapack.
 	 *
 	 * @return array<mixed>|null
 	 */
 	public function lootTable(string $name) : ?array{
+		$name = str_starts_with($name, "minecraft:") ? substr($name, 10) : $name;
+		if(str_starts_with($name, "loot_table/")){
+			$name = substr($name, 11);
+		}elseif(str_starts_with($name, "loot_tables/")){
+			$name = substr($name, 12);
+		}
+		if(str_ends_with($name, ".json")){
+			$name = substr($name, 0, -5);
+		}
 		if(!isset($this->lootTables[$name])){
 			$this->lootTables[$name] = false;
-			$path = dirname($this->root) . "/loot_tables/$name.json";
-			if(preg_match('~^[a-z0-9_]+(/[a-z0-9_]+)*$~D', $name) === 1 && is_file($path)){
-				$data = json_decode((string) file_get_contents($path), true);
-				if(is_array($data)){
-					$this->lootTables[$name] = $data;
-				}else{
-					\GlobalLogger::get()->warning("[CubiomesGenerator] Invalid loot table: $path");
+			if(preg_match('~^[a-z0-9_]+(/[a-z0-9_]+)*$~D', $name) === 1){
+				$candidates = [];
+				$dpLoot = $this->datapack()?->lootTableDirectory();
+				if($dpLoot !== null){
+					$candidates[] = "$dpLoot/$name.json";
+				}
+				$parent = dirname($this->root);
+				$candidates[] = "$parent/loot_table/$name.json";
+				$candidates[] = "$parent/loot_tables/$name.json";
+				foreach($candidates as $path){
+					if(!is_file($path)){
+						continue;
+					}
+					$data = json_decode((string) file_get_contents($path), true);
+					if(is_array($data)){
+						$this->lootTables[$name] = $data;
+					}else{
+						\GlobalLogger::get()->warning("[CubiomesGenerator] Invalid loot table: $path");
+					}
+					break;
 				}
 			}
 		}

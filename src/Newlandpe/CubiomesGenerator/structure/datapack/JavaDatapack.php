@@ -93,6 +93,16 @@ final class JavaDatapack{
 			: null;
 	}
 
+	public function lootTableDirectory() : ?string{
+		if(is_dir("$this->root/loot_table")){
+			return "$this->root/loot_table";
+		}
+		if(is_dir("$this->root/loot_tables")){
+			return "$this->root/loot_tables";
+		}
+		return null;
+	}
+
 	/** @return array<string, mixed>|null */
 	public function structureConfig(string $name) : ?array{
 		$clean = self::stripNamespace($name);
