@@ -21,8 +21,11 @@ final class PlacedPiece{
 	public const KEEP_AIR = 16;
 	/** carve an underground cavern around the piece (vanilla beard_box) */
 	public const CARVE_CAVERN = 32;
+	/** surface beard adaptation: clear interior/headroom with beveled slope and tapered mound (vanilla beard_thin) */
+	public const BEARD_THIN = 64;
 
 	public const CAVERN_MARGIN = 6;
+	public const BEARD_MARGIN = 4;
 
 	/**
 	 * @param list<array{x: int, z: int, lootTable: string, lootSeed: int}> $chestLoot
@@ -38,7 +41,9 @@ final class PlacedPiece{
 	){}
 
 	public function intersectsChunk(int $chunkX, int $chunkZ) : bool{
-		$pad = ($this->flags & self::CARVE_CAVERN) !== 0 ? self::CAVERN_MARGIN : 0;
+		$pad = ($this->flags & self::CARVE_CAVERN) !== 0
+			? self::CAVERN_MARGIN
+			: (($this->flags & self::BEARD_THIN) !== 0 ? self::BEARD_MARGIN : 0);
 		$minX = $chunkX << 4;
 		$minZ = $chunkZ << 4;
 		return $this->x - $pad <= $minX + 15 && $this->x + $this->template->sizeX + $pad > $minX

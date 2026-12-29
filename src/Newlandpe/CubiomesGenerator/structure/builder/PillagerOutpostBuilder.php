@@ -53,7 +53,7 @@ final class PillagerOutpostBuilder extends TemplateStructureBuilder{
 			}
 		}
 
-		$flags = PlacedPiece::CLEAR | PlacedPiece::FOUNDATION;
+		$flags = PlacedPiece::BEARD_THIN | PlacedPiece::FOUNDATION;
 		$pieces = $this->single($random, $tower, $x, $z, 0, $flags, true, $rotOverride, $chests);
 		if($pieces === []){
 			return [];

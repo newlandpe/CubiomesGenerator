@@ -40,10 +40,16 @@ final class StructurePlacer{
 	/** @param list<PlacedPiece> $pieces */
 	public function place(Chunk $chunk, int $chunkX, int $chunkZ, array $pieces) : void{
 		$pieces = array_filter($pieces, static fn(PlacedPiece $p) => $p->intersectsChunk($chunkX, $chunkZ));
-		//terrain work first, so that it never removes blocks of another piece
+		//pass 1: foundations and sloped beard mounds
 		foreach($pieces as $piece){
-			if(($piece->flags & (PlacedPiece::CLEAR | PlacedPiece::FOUNDATION | PlacedPiece::CARVE_CAVERN)) !== 0){
-				$this->terrain->adapt($chunk, $chunkX, $chunkZ, $piece);
+			if(($piece->flags & PlacedPiece::FOUNDATION) !== 0){
+				$this->terrain->adaptFoundation($chunk, $chunkX, $chunkZ, $piece);
+			}
+		}
+		//pass 2: interior clearing, beveled slopes, and underground caverns
+		foreach($pieces as $piece){
+			if(($piece->flags & (PlacedPiece::CLEAR | PlacedPiece::BEARD_THIN | PlacedPiece::CARVE_CAVERN)) !== 0){
+				$this->terrain->adaptClearing($chunk, $chunkX, $chunkZ, $piece);
 			}
 		}
 		$water = VanillaBlocks::WATER()->getStateId();

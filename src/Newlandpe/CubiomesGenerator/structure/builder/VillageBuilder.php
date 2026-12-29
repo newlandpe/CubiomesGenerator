@@ -75,7 +75,7 @@ final class VillageBuilder extends TemplateStructureBuilder{
 
 		$pieces = [];
 		foreach($assembler->assemble($start, $px, $y, $pz) as $p){
-			$flags = $p["terrain"] ? PlacedPiece::TERRAIN : PlacedPiece::CLEAR | PlacedPiece::FOUNDATION;
+			$flags = $p["terrain"] ? PlacedPiece::TERRAIN : PlacedPiece::BEARD_THIN | PlacedPiece::FOUNDATION;
 			$pieces[] = new PlacedPiece($p["template"], $p["x"], $p["y"], $p["z"], $flags, $foundation);
 		}
 		return $pieces;

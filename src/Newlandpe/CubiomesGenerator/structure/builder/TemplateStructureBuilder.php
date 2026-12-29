@@ -244,7 +244,7 @@ abstract class TemplateStructureBuilder implements StructureBuilder{
 			}
 			[$flags, $foundation] = match($def->terrainAdaptation){
 				"beard_box" => [PlacedPiece::CARVE_CAVERN | PlacedPiece::FOUNDATION, $foundationOverride ?? VanillaBlocks::DEEPSLATE()->getStateId()],
-				"beard_thin" => [$p["terrain"] ? PlacedPiece::TERRAIN : (PlacedPiece::CLEAR | PlacedPiece::FOUNDATION), $foundationOverride ?? VanillaBlocks::DIRT()->getStateId()],
+				"beard_thin" => [$p["terrain"] ? PlacedPiece::TERRAIN : (PlacedPiece::BEARD_THIN | PlacedPiece::FOUNDATION), $foundationOverride ?? VanillaBlocks::DIRT()->getStateId()],
 				"encapsulate" => [PlacedPiece::FOUNDATION, $foundationOverride ?? VanillaBlocks::DEEPSLATE()->getStateId()],
 				default => [0, null],
 			};
