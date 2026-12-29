@@ -24,8 +24,8 @@ use function substr;
  * A compact take on the vanilla jigsaw algorithm: breadth-first from a start
  * piece, attaching to every jigsaw a random compatible piece of its pool which
  * does not collide with the others. Uses Java worldgen/template_pool weights,
- * fallbacks, projections, and processor_list definitions when a datapack is
- * present.
+ * fallbacks, projections, list_pool_element overlays, and processor_list
+ * definitions when a datapack is present.
  */
 final class JigsawAssembler{
 
@@ -52,7 +52,8 @@ final class JigsawAssembler{
 		private readonly int $centerZ,
 		private readonly int $radius,
 		private readonly int $maxDepth,
-		private readonly bool $flat
+		private readonly bool $flat,
+		private readonly int $maxPieces = self::MAX_PIECES
 	){}
 
 	/**
@@ -61,12 +62,12 @@ final class JigsawAssembler{
 	public function assemble(StructureTemplate $start, int $x, int $y, int $z) : array{
 		$this->pieces = [["template" => $start, "x" => $x, "y" => $y, "z" => $z, "terrain" => false, "depth" => 0]];
 		$queue = [0];
-		while($queue !== [] && count($this->pieces) < self::MAX_PIECES){
+		while($queue !== [] && count($this->pieces) < $this->maxPieces){
 			$parentIndex = array_shift($queue);
 			$parent = $this->pieces[$parentIndex];
 			foreach($this->shuffle($parent["template"]->jigsaws) as $jigsaw){
 				$child = $this->attach($parent, $jigsaw);
-				if($child !== null && count($this->pieces) < self::MAX_PIECES){
+				if($child !== null && count($this->pieces) < $this->maxPieces){
 					$this->pieces[] = $child;
 					$queue[] = count($this->pieces) - 1;
 				}
@@ -139,11 +140,26 @@ final class JigsawAssembler{
 					continue;
 				}
 				$terrain = $entry->projection === "terrain_matching";
-				$placed = $this->tryPlace($parent, $jigsaw, $template, $terrain, $depth, $targetX, $targetY, $targetZ, $sourceY, $inside, $vertical);
-				if($placed !== null){
+				$result = $this->tryPlace($parent, $jigsaw, $template, $terrain, $depth, $targetX, $targetY, $targetZ, $sourceY, $inside, $vertical);
+				if($result !== null){
+					$placed = $result["piece"];
+					$turns = $result["turns"];
+					$merged = $placed["template"];
 					if($entry->processors !== null && $entry->processors !== ""){
-						$placed["template"] = $datapack->applyProcessors($placed["template"], $entry->processors, $this->random);
+						$merged = $datapack->applyProcessors($merged, $entry->processors, $this->random);
 					}
+					foreach($entry->overlays as $ov){
+						$ovTpl = $this->library->template($ov["location"]);
+						if($ovTpl === null){
+							continue;
+						}
+						$ovTpl = $ovTpl->rotated($turns);
+						if($ov["processors"] !== null && $ov["processors"] !== ""){
+							$ovTpl = $datapack->applyProcessors($ovTpl, $ov["processors"], $this->random);
+						}
+						$merged = $merged->overlayNonAir($ovTpl);
+					}
+					$placed["template"] = $merged;
 					return $placed;
 				}
 			}
@@ -156,9 +172,9 @@ final class JigsawAssembler{
 				continue;
 			}
 			$terrain = str_contains($name, "/streets/") || str_contains($name, "/terminators/");
-			$placed = $this->tryPlace($parent, $jigsaw, $template, $terrain, $depth, $targetX, $targetY, $targetZ, $sourceY, $inside, $vertical);
-			if($placed !== null){
-				return $placed;
+			$result = $this->tryPlace($parent, $jigsaw, $template, $terrain, $depth, $targetX, $targetY, $targetZ, $sourceY, $inside, $vertical);
+			if($result !== null){
+				return $result["piece"];
 			}
 		}
 		return null;
@@ -166,7 +182,7 @@ final class JigsawAssembler{
 
 	/**
 	 * @param array{template: StructureTemplate, x: int, y: int, z: int, terrain: bool, depth: int} $parent
-	 * @return array{template: StructureTemplate, x: int, y: int, z: int, terrain: bool, depth: int}|null
+	 * @return array{piece: array{template: StructureTemplate, x: int, y: int, z: int, terrain: bool, depth: int}, turns: int}|null
 	 */
 	private function tryPlace(
 		array $parent,
@@ -201,7 +217,7 @@ final class JigsawAssembler{
 				}
 				$child = ["template" => $rotated, "x" => $x, "y" => $y, "z" => $z, "terrain" => $terrain, "depth" => $depth];
 				if($this->fits($child, $parent, $inside, $vertical)){
-					return $child;
+					return ["piece" => $child, "turns" => $turns];
 				}
 				continue 2; //the same position for this rotation would collide again
 			}
