@@ -7,9 +7,11 @@ description: "Native Minecraft 1.18+ world generation using the ext-cubiomes PHP
 website: https://github.com/newlandpe/CubiomesGenerator
 # the generator must be registered before worlds are loaded
 load: STARTUP
+
 extensions:
   cubiomes: "*"
   chunkutils2: "*"
+
 permissions:
   cubiomesgenerator.command.locate:
     description: "Allows using /locate to find biomes and structures"
