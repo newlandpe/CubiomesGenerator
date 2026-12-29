@@ -21,43 +21,50 @@ final class AncientCityBuilder extends TemplateStructureBuilder{
 			return [];
 		}
 		$variant = $this->native->getStructureVariant("ancient_city", $x, $z);
-		$startName = null;
-		$start = null;
+		$startNameOverride = null;
+		$rotOverride = null;
+		$yOverride = null;
 		if($variant !== null){
 			$idx = max(1, min(3, $variant["start"]));
-			$startName = "ancient_city/city_center/city_center_$idx";
-			$start = $this->template($startName);
-			if($start === null){
-				$pool = $this->pool("ancient_city/city_center");
-				if($pool !== []){
-					$startName = $pool[$random->nextBoundedInt(count($pool))];
-					$start = $this->template($startName);
-				}
+			$startNameOverride = "ancient_city/city_center/city_center_$idx";
+			$rotOverride = $variant["rotation"] & 3;
+			$yOverride = $variant["y"];
+		}
+
+		$assembled = $this->assembleJigsawDefinition("ancient_city", $random, $x, $z, $startNameOverride, $rotOverride, $yOverride);
+		if($assembled !== null){
+			$pieces = [];
+			foreach($assembled as $p){
+				$pieces[] = new PlacedPiece($p["template"], $p["x"], $p["y"], $p["z"], $p["flags"], $p["foundation"]);
 			}
-			$rot = $variant["rotation"] & 3;
-			//finders.c puts the city anchor (24 blocks above the floor) at y = -27
-			$y = $variant["y"] - 24;
-		}else{
+			return $pieces;
+		}
+
+		// BDS fallback when no Java datapack definition is present
+		$startName = $startNameOverride;
+		$start = null;
+		if($startName !== null){
+			$start = $this->template($startName);
+		}
+		if($start === null){
 			$pool = $this->pool("ancient_city/city_center");
 			if($pool !== []){
 				$startName = $pool[$random->nextBoundedInt(count($pool))];
 				$start = $this->template($startName);
 			}
-			$rot = $random->nextBoundedInt(4);
-			$y = -51;
 		}
-		if($start !== null){
-			$start = $this->applyStartProcessor($start, "ancient_city/city_center", $startName, $random);
-		}
-		$datapack = $this->library->datapack();
-		$adaptation = $datapack?->terrainAdaptation("ancient_city") ?? "beard_box";
-		if($adaptation === "beard_box" || $adaptation === "encapsulate"){
-			$flags = PlacedPiece::CARVE_CAVERN | PlacedPiece::FOUNDATION;
-			$foundation = VanillaBlocks::DEEPSLATE()->getStateId();
-		}else{
-			$flags = 0;
-			$foundation = null;
-		}
-		return $this->buried($random, $start?->rotated($rot), $x, $y, $z, 116, 7, $flags, $foundation);
+		$rot = $rotOverride ?? $random->nextBoundedInt(4);
+		$y = $yOverride !== null ? ($yOverride - 24) : -51;
+		return $this->buried(
+			$random,
+			$start?->rotated($rot),
+			$x,
+			$y,
+			$z,
+			116,
+			7,
+			PlacedPiece::CARVE_CAVERN | PlacedPiece::FOUNDATION,
+			VanillaBlocks::DEEPSLATE()->getStateId()
+		);
 	}
 }
