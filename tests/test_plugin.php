@@ -1266,7 +1266,7 @@ try{
 	}
 	check($igTested && $igOk, "IglooBuilder strips Trapdoor and replaces with snow for basementless Java igloo/top.nbt");
 
-	// 3. PillagerOutpostBuilder overlays non-air watchtower_overgrown and samples features pool
+	// 3. PillagerOutpostBuilder fallback overlay + datapack Jigsaw assembly with list_pool_element
 	$mkSingleNbt = static function(string $blockName, int $sx = 1, int $sy = 1, int $sz = 1, int $bx = 0, int $by = 0, int $bz = 0) : string{
 		$root = (new \pocketmine\nbt\tag\CompoundTag())
 			->setTag("size", new \pocketmine\nbt\tag\ListTag([
@@ -1288,23 +1288,87 @@ try{
 			]));
 		return gzencode((new \pocketmine\nbt\BigEndianNbtSerializer())->write(new \pocketmine\nbt\TreeRoot($root)));
 	};
-	file_put_contents("$dpBase/structure/pillager_outpost/watchtower.nbt", $mkSingleNbt("minecraft:stone", 2, 2, 1, 0, 0, 0));
-	file_put_contents("$dpBase/structure/pillager_outpost/watchtower_overgrown.nbt", $mkSingleNbt("minecraft:mossy_cobblestone", 2, 2, 1, 1, 1, 0));
-	file_put_contents("$dpBase/structure/pillager_outpost/feature_cage_with_allays.nbt", $mkSingleNbt("minecraft:gold_block"));
+	$mkJigsawNbt = static function(int $sx, int $sy, int $sz, array $blocks, array $jigsaws) : string{
+		$paletteNames = [];
+		$paletteTags = [];
+		$paletteIdx = static function(string $name, array $props = []) use (&$paletteNames, &$paletteTags) : int{
+			$key = $name . json_encode($props);
+			if(!isset($paletteNames[$key])){
+				$tag = (new \pocketmine\nbt\tag\CompoundTag())->setString("Name", $name);
+				if($props !== []){
+					$pt = new \pocketmine\nbt\tag\CompoundTag();
+					foreach($props as $k => $v){
+						$pt->setString($k, $v);
+					}
+					$tag->setTag("Properties", $pt);
+				}
+				$paletteNames[$key] = count($paletteTags);
+				$paletteTags[] = $tag;
+			}
+			return $paletteNames[$key];
+		};
+		$blockList = [];
+		foreach($blocks as [$bx, $by, $bz, $bName]){
+			$blockList[] = (new \pocketmine\nbt\tag\CompoundTag())
+				->setTag("pos", new \pocketmine\nbt\tag\ListTag([new \pocketmine\nbt\tag\IntTag($bx), new \pocketmine\nbt\tag\IntTag($by), new \pocketmine\nbt\tag\IntTag($bz)]))
+				->setInt("state", $paletteIdx($bName));
+		}
+		foreach($jigsaws as [$jx, $jy, $jz, $orient, $jName, $jTarget, $jPool]){
+			$blockList[] = (new \pocketmine\nbt\tag\CompoundTag())
+				->setTag("pos", new \pocketmine\nbt\tag\ListTag([new \pocketmine\nbt\tag\IntTag($jx), new \pocketmine\nbt\tag\IntTag($jy), new \pocketmine\nbt\tag\IntTag($jz)]))
+				->setInt("state", $paletteIdx("minecraft:jigsaw", ["orientation" => $orient]))
+				->setTag("nbt", (new \pocketmine\nbt\tag\CompoundTag())
+					->setString("name", $jName)
+					->setString("target", $jTarget)
+					->setString("pool", $jPool)
+					->setString("final_state", "minecraft:air"));
+		}
+		$root = (new \pocketmine\nbt\tag\CompoundTag())
+			->setTag("size", new \pocketmine\nbt\tag\ListTag([new \pocketmine\nbt\tag\IntTag($sx), new \pocketmine\nbt\tag\IntTag($sy), new \pocketmine\nbt\tag\IntTag($sz)]))
+			->setTag("palette", new \pocketmine\nbt\tag\ListTag($paletteTags))
+			->setTag("blocks", new \pocketmine\nbt\tag\ListTag($blockList));
+		return gzencode((new \pocketmine\nbt\BigEndianNbtSerializer())->write(new \pocketmine\nbt\TreeRoot($root)));
+	};
+	file_put_contents("$dpBase/structure/pillager_outpost/base_plate.nbt", $mkJigsawNbt(3, 3, 3, [], [
+		[1, 0, 2, "north_up", "minecraft:entrance", "minecraft:entrance", "minecraft:pillager_outpost/towers"],
+	]));
+	file_put_contents("$dpBase/structure/pillager_outpost/watchtower.nbt", $mkJigsawNbt(3, 3, 3, [
+		[0, 0, 0, "minecraft:stone"],
+	], [
+		[1, 0, 1, "south_up", "minecraft:entrance", "minecraft:entrance", "minecraft:empty"],
+	]));
+	file_put_contents("$dpBase/structure/pillager_outpost/watchtower_overgrown.nbt", $mkSingleNbt("minecraft:mossy_cobblestone", 3, 3, 3, 2, 1, 0));
 	file_put_contents("$dpBase/worldgen/processor_list/outpost_rot.json", json_encode([
 		"processors" => [["processor_type" => "minecraft:block_rot", "integrity" => 1.0]],
 	]));
 	@mkdir("$dpBase/worldgen/template_pool/pillager_outpost", 0777, true);
-	file_put_contents("$dpBase/worldgen/template_pool/pillager_outpost/features.json", json_encode([
+	file_put_contents("$dpBase/worldgen/template_pool/pillager_outpost/base_plates.json", json_encode([
 		"fallback" => "minecraft:empty",
-		"elements" => [[
-			"weight" => 1,
-			"element" => [
-				"element_type" => "minecraft:legacy_single_pool_element",
-				"location" => "minecraft:pillager_outpost/feature_cage_with_allays",
-				"projection" => "rigid",
+		"elements" => [["weight" => 1, "element" => [
+			"element_type" => "minecraft:legacy_single_pool_element",
+			"location" => "minecraft:pillager_outpost/base_plate",
+			"projection" => "rigid",
+		]]],
+	]));
+	file_put_contents("$dpBase/worldgen/template_pool/pillager_outpost/towers.json", json_encode([
+		"fallback" => "minecraft:empty",
+		"elements" => [["weight" => 1, "element" => [
+			"element_type" => "minecraft:list_pool_element",
+			"projection" => "rigid",
+			"elements" => [
+				["element_type" => "minecraft:legacy_single_pool_element", "location" => "minecraft:pillager_outpost/watchtower", "projection" => "rigid"],
+				["element_type" => "minecraft:legacy_single_pool_element", "location" => "minecraft:pillager_outpost/watchtower_overgrown", "processors" => "minecraft:outpost_rot", "projection" => "rigid"],
 			],
-		]],
+		]]],
+	]));
+	file_put_contents("$dpBase/worldgen/structure/pillager_outpost.json", json_encode([
+		"type" => "minecraft:jigsaw",
+		"start_pool" => "minecraft:pillager_outpost/base_plates",
+		"size" => 7,
+		"max_distance_from_center" => 80,
+		"start_height" => ["absolute" => 0],
+		"project_start_to_heightmap" => "WORLD_SURFACE_WG",
+		"terrain_adaptation" => "beard_thin",
 	]));
 	$opLib = new \Newlandpe\CubiomesGenerator\structure\template\StructureLibrary("$dpBase/structure", $tmpDp);
 	$opPieces = (new \Newlandpe\CubiomesGenerator\structure\builder\PillagerOutpostBuilder($opLib, $owNative, 913997947))->build(
@@ -1313,21 +1377,120 @@ try{
 	);
 	$stoneId = VanillaBlocks::STONE()->getStateId();
 	$mossyCobbleId = VanillaBlocks::MOSSY_COBBLESTONE()->getStateId();
-	$goldBlockId = VanillaBlocks::GOLD()->getStateId();
-	$opHasStone = $opHasMossy = $opHasAllayCage = false;
+	$opHasStone = $opHasMossy = false;
 	if($opPieces !== []){
 		foreach($opPieces[0]->template->blocks as $bid){
 			if($bid === $stoneId) $opHasStone = true;
 			if($bid === $mossyCobbleId) $opHasMossy = true;
 		}
-		foreach(array_slice($opPieces, 1) as $fp){
-			foreach($fp->template->blocks as $bid){
-				if($bid === $goldBlockId) $opHasAllayCage = true;
-			}
+	}
+	check(count($opPieces) === 1 && $opHasStone && $opHasMossy,
+		"PillagerOutpostBuilder assembles via datapack Jigsaw, skips all-air base_plate, and applies list_pool_element overlay");
+
+	// 4. StructureDefinition::fromArray() parses jigsaw and below_top height ranges
+	$acDef = \Newlandpe\CubiomesGenerator\structure\datapack\StructureDefinition::fromArray("minecraft:ancient_city", [
+		"type" => "minecraft:jigsaw",
+		"start_pool" => "minecraft:ancient_city/city_center",
+		"start_jigsaw_name" => "minecraft:city_anchor",
+		"size" => 7,
+		"max_distance_from_center" => 116,
+		"start_height" => ["absolute" => -27],
+		"terrain_adaptation" => "beard_box",
+	]);
+	$nfDef = \Newlandpe\CubiomesGenerator\structure\datapack\StructureDefinition::fromArray("nether_fossil", [
+		"type" => "minecraft:nether_fossil",
+		"height" => ["type" => "minecraft:uniform", "min_inclusive" => ["absolute" => 32], "max_inclusive" => ["below_top" => 2]],
+		"terrain_adaptation" => "beard_thin",
+	]);
+	$nfY = $nfDef->resolveHeight(new \pocketmine\utils\Random(1), 128);
+	check(
+		$acDef->type === "jigsaw"
+		&& $acDef->startPool === "ancient_city/city_center"
+		&& $acDef->startJigsawName === "city_anchor"
+		&& $acDef->size === 7
+		&& $acDef->maxDistanceFromCenter === 116
+		&& $acDef->startHeightMin === -27
+		&& $acDef->terrainAdaptation === "beard_box"
+		&& $nfDef->startHeightMaxBelowTop
+		&& $nfY >= 32 && $nfY <= 126,
+		"StructureDefinition parses jigsaw and uniform below_top height ranges"
+	);
+
+	// 5. StructureTemplate::overlayNonAir() and isAllAir()
+	$airOnly = new StructureTemplate(2, 1, 1, [0 => Block::EMPTY_STATE_ID, 1 => Block::EMPTY_STATE_ID]);
+	$ovBase = new StructureTemplate(2, 1, 1, [0 => $stoneId, 1 => $dirtId]);
+	$ovTop = new StructureTemplate(2, 1, 1, [0 => Block::EMPTY_STATE_ID, 1 => $mossyCobbleId]);
+	$ovMerged = $ovBase->overlayNonAir($ovTop);
+	check(
+		$airOnly->isAllAir()
+		&& !$ovBase->isAllAir()
+		&& ($ovMerged->blocks[0] ?? null) === $stoneId
+		&& ($ovMerged->blocks[1] ?? null) === $mossyCobbleId,
+		"StructureTemplate overlayNonAir preserves base under air and isAllAir detects empty plates"
+	);
+
+	// 6. RuinedPortalBuilder::applyPortalSetup() blackstone replacement
+	$portalIn = new StructureTemplate(2, 1, 1, [
+		0 => VanillaBlocks::STONE_BRICKS()->getStateId(),
+		1 => VanillaBlocks::STONE_BRICK_STAIRS()->setFacing(\pocketmine\math\Facing::EAST)->getStateId(),
+	]);
+	$portalBs = \Newlandpe\CubiomesGenerator\structure\builder\RuinedPortalBuilder::applyPortalSetup(
+		$portalIn,
+		["replace_with_blackstone" => true, "mossiness" => 0.0],
+		new \pocketmine\utils\Random(1)
+	);
+	$bsBlock0 = $portalBs->blocks[0] ?? null;
+	$bsBlock1 = $reg->fromStateId($portalBs->blocks[1] ?? Block::EMPTY_STATE_ID);
+	check(
+		$bsBlock0 === VanillaBlocks::POLISHED_BLACKSTONE_BRICKS()->getStateId()
+		&& $bsBlock1->getTypeId() === VanillaBlocks::POLISHED_BLACKSTONE_BRICK_STAIRS()->getTypeId()
+		&& $bsBlock1 instanceof \pocketmine\block\Stair
+		&& $bsBlock1->getFacing() === \pocketmine\math\Facing::EAST,
+		"RuinedPortalBuilder::applyPortalSetup converts stone bricks/stairs to blackstone preserving facing"
+	);
+
+	// 7. FossilBuilder applies fossil_rot + fossil_diamonds / fossil_coal processors
+	file_put_contents("$dpBase/worldgen/processor_list/fossil_rot.json", json_encode([
+		"processors" => [["processor_type" => "minecraft:block_rot", "integrity" => 1.0]],
+	]));
+	file_put_contents("$dpBase/worldgen/processor_list/fossil_coal.json", json_encode([
+		"processors" => [["processor_type" => "minecraft:block_rot", "integrity" => 1.0]],
+	]));
+	file_put_contents("$dpBase/worldgen/processor_list/fossil_diamonds.json", json_encode([
+		"processors" => [
+			["processor_type" => "minecraft:block_rot", "integrity" => 1.0],
+			["processor_type" => "minecraft:rule", "rules" => [[
+				"input_predicate" => ["predicate_type" => "minecraft:block_match", "block" => "minecraft:coal_ore"],
+				"location_predicate" => ["predicate_type" => "minecraft:always_true"],
+				"output_state" => ["Name" => "minecraft:deepslate_diamond_ore"],
+			]]],
+		],
+	]));
+	foreach(["skull", "spine"] as $fk){
+		for($fn = 1; $fn <= 4; ++$fn){
+			file_put_contents("$dpBase/structure/fossil/{$fk}_$fn.nbt", $mkSingleNbt("minecraft:bone_block", 2, 1, 1, 0, 0, 0));
+			file_put_contents("$dpBase/structure/fossil/{$fk}_{$fn}_coal.nbt", $mkSingleNbt("minecraft:coal_ore", 2, 1, 1, 1, 0, 0));
 		}
 	}
-	check(count($opPieces) === 5 && $opHasStone && $opHasMossy && $opHasAllayCage,
-		"PillagerOutpostBuilder merges overgrown overlay and places pillager_outpost/features pool");
+	$fsLib = new \Newlandpe\CubiomesGenerator\structure\template\StructureLibrary("$dpBase/structure", $tmpDp);
+	$deepFossil = (new \Newlandpe\CubiomesGenerator\structure\builder\FossilBuilder($fsLib, $owNative, 913997947, true))->build(
+		new \Newlandpe\CubiomesGenerator\structure\StructureRequest("deep_fossil", 0, 0, []),
+		new \pocketmine\utils\Random(1)
+	);
+	$shallowFossil = (new \Newlandpe\CubiomesGenerator\structure\builder\FossilBuilder($fsLib, $owNative, 913997947, false))->build(
+		new \Newlandpe\CubiomesGenerator\structure\StructureRequest("fossil", 0, 0, []),
+		new \pocketmine\utils\Random(1)
+	);
+	$boneId = VanillaBlocks::BONE_BLOCK()->getStateId();
+	$diamondOreId = VanillaBlocks::DEEPSLATE_DIAMOND_ORE()->getStateId();
+	$coalOreId = VanillaBlocks::COAL_ORE()->getStateId();
+	$deepOk = $deepFossil !== []
+		&& in_array($boneId, $deepFossil[0]->template->blocks, true)
+		&& in_array($diamondOreId, $deepFossil[0]->template->blocks, true);
+	$shallowOk = $shallowFossil !== []
+		&& in_array($boneId, $shallowFossil[0]->template->blocks, true)
+		&& in_array($coalOreId, $shallowFossil[0]->template->blocks, true);
+	check($deepOk && $shallowOk, "FossilBuilder applies fossil_rot and fossil_diamonds/fossil_coal overlays");
 }finally{
 	$it = new RecursiveIteratorIterator(new RecursiveDirectoryIterator($tmpDp, FilesystemIterator::SKIP_DOTS), RecursiveIteratorIterator::CHILD_FIRST);
 	foreach($it as $f){

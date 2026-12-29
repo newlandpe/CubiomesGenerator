@@ -25,8 +25,8 @@ final class FossilBuilder extends TemplateStructureBuilder{
 	public function build(StructureRequest $request, Random $random) : array{
 		$structure = $request->data;
 		$deep = $this->deep;
-		$x = $structure["x"];
-		$z = $structure["z"];
+		$x = $structure["x"] ?? $request->x;
+		$z = $structure["z"] ?? $request->z;
 		$datapack = $this->library?->datapack();
 
 		if(isset($structure["fossilIndex"], $structure["y"], $structure["rotation"], $structure["sx"], $structure["sz"])){
