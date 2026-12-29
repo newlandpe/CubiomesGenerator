@@ -5,22 +5,27 @@ declare(strict_types=1);
 namespace Newlandpe\CubiomesGenerator\structure\jigsaw;
 
 use Newlandpe\CubiomesGenerator\generator\Dimension;
+use Newlandpe\CubiomesGenerator\structure\datapack\TemplatePoolEntry;
 use Newlandpe\CubiomesGenerator\structure\template\StructureLibrary;
 use Newlandpe\CubiomesGenerator\structure\template\StructureTemplate;
 use pocketmine\math\Facing;
 use pocketmine\utils\Random;
 use function array_shift;
+use function array_splice;
 use function array_values;
 use function count;
 use function max;
 use function str_contains;
 use function str_ends_with;
+use function str_replace;
 use function substr;
 
 /**
  * A compact take on the vanilla jigsaw algorithm: breadth-first from a start
  * piece, attaching to every jigsaw a random compatible piece of its pool which
- * does not collide with the others.
+ * does not collide with the others. Uses Java worldgen/template_pool weights,
+ * fallbacks, projections, and processor_list definitions when a datapack is
+ * present.
  */
 final class JigsawAssembler{
 
@@ -84,13 +89,26 @@ final class JigsawAssembler{
 			}
 		}
 		$depth = $parent["depth"] + 1;
-		$pool = $jigsaw->pool;
+		$pool = str_replace("minecraft:", "", $jigsaw->pool);
+		$datapack = $this->library->datapack();
+		$poolDef = $datapack?->templatePool($pool);
+
 		if($depth > $this->maxDepth){
-			//close open streets with a terminator
-			if($depth > $this->maxDepth + 1 || !str_ends_with($pool, "/streets")){
-				return null;
+			if($poolDef !== null && $datapack !== null){
+				if($depth > $this->maxDepth + 1 || $poolDef->fallback === "" || $poolDef->fallback === "empty"){
+					return null;
+				}
+				$poolDef = $datapack->templatePool($poolDef->fallback);
+				if($poolDef === null || $poolDef->isEmpty()){
+					return null;
+				}
+			}else{
+				//close open streets with a terminator
+				if($depth > $this->maxDepth + 1 || !str_ends_with($pool, "/streets")){
+					return null;
+				}
+				$pool = substr($pool, 0, -7) . "terminators";
 			}
-			$pool = substr($pool, 0, -7) . "terminators";
 		}
 
 		[$dx, $dy, $dz] = [0, 0, 0];
@@ -111,39 +129,113 @@ final class JigsawAssembler{
 		$inside = self::contains($parent, $targetX, $targetY, $targetZ);
 		$vertical = Facing::axis($jigsaw->front) === \pocketmine\math\Axis::Y;
 
+		if($poolDef !== null && $datapack !== null && !$poolDef->isEmpty()){
+			foreach($this->weightedOrder($poolDef->elements) as $entry){
+				if($entry->isEmpty){
+					return null;
+				}
+				$template = $this->library->template($entry->location);
+				if($template === null || $template->jigsaws === []){
+					continue;
+				}
+				$terrain = $entry->projection === "terrain_matching";
+				$placed = $this->tryPlace($parent, $jigsaw, $template, $terrain, $depth, $targetX, $targetY, $targetZ, $sourceY, $inside, $vertical);
+				if($placed !== null){
+					if($entry->processors !== null && $entry->processors !== ""){
+						$placed["template"] = $datapack->applyProcessors($placed["template"], $entry->processors, $this->random);
+					}
+					return $placed;
+				}
+			}
+			return null;
+		}
+
 		foreach($this->shuffle($this->library->pool($pool)) as $name){
 			$template = $this->library->template($name);
 			if($template === null || $template->jigsaws === []){
 				continue;
 			}
 			$terrain = str_contains($name, "/streets/") || str_contains($name, "/terminators/");
-			foreach($this->shuffle([0, 1, 2, 3]) as $turns){
-				$rotated = $template->rotated($turns);
-				foreach($this->shuffle($rotated->jigsaws) as $other){
-					if($other->name !== $jigsaw->target || $other->front !== Facing::opposite($jigsaw->front)){
-						continue;
-					}
-					$x = $targetX - $other->x;
-					$z = $targetZ - $other->z;
-					if($parent["terrain"] && !$terrain){
-						//a building next to a street stands on the ground there
-						//never below the water line: a house would become a hole in the river
-						$ground = ($this->surface)($targetX, $targetZ);
-						$y = ($this->flat ? max($ground, Dimension::SEA_LEVEL) : $ground) + 1 - $other->y;
-					}elseif($terrain && !$parent["terrain"]){
-						$y = $sourceY - 1;
-					}else{
-						$y = $targetY - $other->y;
-					}
-					$child = ["template" => $rotated, "x" => $x, "y" => $y, "z" => $z, "terrain" => $terrain, "depth" => $depth];
-					if($this->fits($child, $parent, $inside, $vertical)){
-						return $child;
-					}
-					continue 2; //the same position for this rotation would collide again
-				}
+			$placed = $this->tryPlace($parent, $jigsaw, $template, $terrain, $depth, $targetX, $targetY, $targetZ, $sourceY, $inside, $vertical);
+			if($placed !== null){
+				return $placed;
 			}
 		}
 		return null;
+	}
+
+	/**
+	 * @param array{template: StructureTemplate, x: int, y: int, z: int, terrain: bool, depth: int} $parent
+	 * @return array{template: StructureTemplate, x: int, y: int, z: int, terrain: bool, depth: int}|null
+	 */
+	private function tryPlace(
+		array $parent,
+		Jigsaw $jigsaw,
+		StructureTemplate $template,
+		bool $terrain,
+		int $depth,
+		int $targetX,
+		int $targetY,
+		int $targetZ,
+		int $sourceY,
+		bool $inside,
+		bool $vertical
+	) : ?array{
+		foreach($this->shuffle([0, 1, 2, 3]) as $turns){
+			$rotated = $template->rotated($turns);
+			foreach($this->shuffle($rotated->jigsaws) as $other){
+				if($other->name !== $jigsaw->target || $other->front !== Facing::opposite($jigsaw->front)){
+					continue;
+				}
+				$x = $targetX - $other->x;
+				$z = $targetZ - $other->z;
+				if($parent["terrain"] && !$terrain){
+					//a building next to a street stands on the ground there
+					//never below the water line: a house would become a hole in the river
+					$ground = ($this->surface)($targetX, $targetZ);
+					$y = ($this->flat ? max($ground, Dimension::SEA_LEVEL) : $ground) + 1 - $other->y;
+				}elseif($terrain && !$parent["terrain"]){
+					$y = $sourceY - 1;
+				}else{
+					$y = $targetY - $other->y;
+				}
+				$child = ["template" => $rotated, "x" => $x, "y" => $y, "z" => $z, "terrain" => $terrain, "depth" => $depth];
+				if($this->fits($child, $parent, $inside, $vertical)){
+					return $child;
+				}
+				continue 2; //the same position for this rotation would collide again
+			}
+		}
+		return null;
+	}
+
+	/**
+	 * Weighted sampling without replacement matching vanilla pool selection order.
+	 *
+	 * @param list<TemplatePoolEntry> $elements
+	 * @return list<TemplatePoolEntry>
+	 */
+	private function weightedOrder(array $elements) : array{
+		$remaining = $elements;
+		$ordered = [];
+		while($remaining !== []){
+			$total = 0;
+			foreach($remaining as $entry){
+				$total += max(1, $entry->weight);
+			}
+			$pick = $this->random->nextBoundedInt($total);
+			$chosen = 0;
+			foreach($remaining as $idx => $entry){
+				$pick -= max(1, $entry->weight);
+				if($pick < 0){
+					$chosen = $idx;
+					break;
+				}
+			}
+			$ordered[] = $remaining[$chosen];
+			array_splice($remaining, $chosen, 1);
+		}
+		return $ordered;
 	}
 
 	/** @param array{template: StructureTemplate, x: int, y: int, z: int} $piece */
