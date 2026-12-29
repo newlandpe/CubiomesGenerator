@@ -2954,4 +2954,180 @@ foreach($jtNative->getStrongholds(3) as $shPos){
 check($shFound && $shGalleryChecked === 4 && $shGalleryOk,
 	"Stronghold SH_FIVE_CROSSING gallery stairs face upward toward gallery (checked=$shGalleryChecked)");
 
+echo "-- Rebuilt procedural builder hull integrity\n";
+// MonumentBuilder: zero missing-face holes on lower hull backing and stepped pyramid perimeter
+$monTestPieces = (new \Newlandpe\CubiomesGenerator\structure\builder\MonumentBuilder($jtNative))->build(
+	new \Newlandpe\CubiomesGenerator\structure\StructureRequest("monument", 0, 0, []),
+	new \pocketmine\utils\Random(42)
+);
+check($monTestPieces !== [], "MonumentBuilder produces monument for hull check");
+if($monTestPieces !== []){
+	$monCanon = null;
+	$waterState = VanillaBlocks::WATER()->getStateId();
+	foreach([0, 1, 2, 3] as $inv){
+		$cand = $monTestPieces[0]->template->rotated($inv);
+		if(($cand->blocks[$cand->index(28, 1, 0)] ?? null) === $waterState
+			&& ($cand->blocks[$cand->index(28, 1, 57)] ?? null) !== $waterState){
+			$monCanon = $cand;
+			break;
+		}
+	}
+	check($monCanon !== null, "MonumentBuilder canonical front courtyard found");
+	if($monCanon !== null){
+		$hullGaps = 0;
+		for($ly = 3; $ly <= 8; ++$ly){
+			for($lz = 22; $lz <= 55; ++$lz){
+				foreach([2, 55] as $lx){
+					$sid = $monCanon->blocks[$monCanon->index($lx, $ly, $lz)] ?? null;
+					if($sid === null || !$rotReg->fromStateId($sid)->isSolid()){
+						++$hullGaps;
+					}
+				}
+			}
+			for($lx = 2; $lx <= 55; ++$lx){
+				$sid = $monCanon->blocks[$monCanon->index($lx, $ly, 55)] ?? null;
+				if($sid === null || !$rotReg->fromStateId($sid)->isSolid()){
+					++$hullGaps;
+				}
+			}
+		}
+		check($hullGaps === 0, "MonumentBuilder lower hull backing has 0 holes ($hullGaps)");
+
+		$pyrBounds = [
+			9 => [4, 53, 10, 53], 10 => [6, 51, 11, 51], 11 => [8, 49, 12, 49],
+			12 => [10, 47, 13, 47], 13 => [12, 45, 14, 45], 14 => [14, 43, 16, 43],
+			15 => [16, 41, 18, 41], 16 => [18, 39, 20, 39], 17 => [20, 37, 21, 37],
+		];
+		$pyrGaps = 0;
+		foreach($pyrBounds as $ly => [$x0, $x1, $z0, $z1]){
+			for($lx = $x0; $lx <= $x1; ++$lx){
+				foreach([$z0, $z1] as $lz){
+					$sid = $monCanon->blocks[$monCanon->index($lx, $ly, $lz)] ?? null;
+					if($sid === null || !$rotReg->fromStateId($sid)->isSolid()){
+						++$pyrGaps;
+					}
+				}
+			}
+			for($lz = $z0; $lz <= $z1; ++$lz){
+				foreach([$x0, $x1] as $lx){
+					$sid = $monCanon->blocks[$monCanon->index($lx, $ly, $lz)] ?? null;
+					if($sid === null || !$rotReg->fromStateId($sid)->isSolid()){
+						++$pyrGaps;
+					}
+				}
+			}
+		}
+		check($pyrGaps === 0, "MonumentBuilder stepped pyramid perimeter (y=9..17) has 0 gaps ($pyrGaps)");
+	}
+}
+
+// JungleTempleBuilder: solid exterior walls (no vine holes), rooftop stairs, cornice trim, container offsets
+if($jtPieces !== []){
+	$jtTpl = $jtPieces[0]->template;
+	$jtWallHoles = 0;
+	for($ly = 5; $ly <= 7; ++$ly){
+		for($lx = 0; $lx < 12; ++$lx){
+			if($lx !== 5 && $lx !== 6){
+				$sid = $jtTpl->blocks[$jtTpl->index($lx, $ly, 0)] ?? null;
+				if($sid === null || !$rotReg->fromStateId($sid)->isSolid()){
+					++$jtWallHoles;
+				}
+			}
+			$sidBack = $jtTpl->blocks[$jtTpl->index($lx, $ly, 14)] ?? null;
+			if($sidBack === null || !$rotReg->fromStateId($sidBack)->isSolid()){
+				++$jtWallHoles;
+			}
+		}
+		for($lz = 0; $lz < 15; ++$lz){
+			foreach([0, 11] as $lx){
+				$sid = $jtTpl->blocks[$jtTpl->index($lx, $ly, $lz)] ?? null;
+				if($sid === null || !$rotReg->fromStateId($sid)->isSolid()){
+					++$jtWallHoles;
+				}
+			}
+		}
+	}
+	check($jtWallHoles === 0, "JungleTempleBuilder exterior walls have 0 vine holes ($jtWallHoles)");
+	$roofStairOk = true;
+	for($i = 0; $i < 3; ++$i){
+		foreach([3, 4] as $lx){
+			$blk = $rotReg->fromStateId($jtTpl->blocks[$jtTpl->index($lx, 9 + $i, 7 + $i)] ?? Block::EMPTY_STATE_ID);
+			if(!$blk instanceof Stair || $blk->getFacing() !== Facing::SOUTH){
+				$roofStairOk = false;
+			}
+		}
+	}
+	check($roofStairOk, "JungleTempleBuilder 2nd-tier to rooftop stairs face SOUTH");
+	$corniceOk = true;
+	foreach([1, 2, 3, 8, 9, 10] as $lx){
+		$blk = $rotReg->fromStateId($jtTpl->blocks[$jtTpl->index($lx, 8, 0)] ?? Block::EMPTY_STATE_ID);
+		if(!$blk instanceof Stair || $blk->getFacing() !== Facing::SOUTH){
+			$corniceOk = false;
+		}
+	}
+	for($lx = 1; $lx <= 10; ++$lx){
+		$blk = $rotReg->fromStateId($jtTpl->blocks[$jtTpl->index($lx, 8, 14)] ?? Block::EMPTY_STATE_ID);
+		if(!$blk instanceof Stair || $blk->getFacing() !== Facing::NORTH){
+			$corniceOk = false;
+		}
+	}
+	for($lz = 1; $lz <= 13; ++$lz){
+		$blkW = $rotReg->fromStateId($jtTpl->blocks[$jtTpl->index(0, 8, $lz)] ?? Block::EMPTY_STATE_ID);
+		$blkE = $rotReg->fromStateId($jtTpl->blocks[$jtTpl->index(11, 8, $lz)] ?? Block::EMPTY_STATE_ID);
+		if(!$blkW instanceof Stair || $blkW->getFacing() !== Facing::EAST || !$blkE instanceof Stair || $blkE->getFacing() !== Facing::WEST){
+			$corniceOk = false;
+		}
+	}
+	check($corniceOk, "JungleTempleBuilder exterior y=8 cornice stairs face outward on all 4 sides");
+	$jtTilesOk = isset($jtTpl->tileBlocks[$jtTpl->index(4, 1, 2)])
+		&& isset($jtTpl->tileBlocks[$jtTpl->index(10, 1, 4)])
+		&& isset($jtTpl->tileBlocks[$jtTpl->index(9, 1, 4)])
+		&& isset($jtTpl->tileBlocks[$jtTpl->index(8, 1, 11)]);
+	check($jtTilesOk, "JungleTempleBuilder keeps all 4 containers at exact cubiomes offsets");
+}
+
+// DesertPyramidBuilder: all 4 underground chests face inward toward (10, 10)
+$desertLoc = \Newlandpe\CubiomesGenerator\locate\BiomeLocator::locate($jtNative, \Cubiomes\DIM_OVERWORLD, "desert", 0, 0);
+$dpCheckPieces = $desertLoc !== null ? (new \Newlandpe\CubiomesGenerator\structure\builder\DesertPyramidBuilder($jtNative))->build(
+	new \Newlandpe\CubiomesGenerator\structure\StructureRequest("desert_pyramid", $desertLoc->x, $desertLoc->z, []),
+	new \pocketmine\utils\Random(789)
+) : [];
+$dpChestsInward = $dpCheckPieces !== [] && count($dpCheckPieces[0]->template->tileBlocks) === 4;
+if($dpChestsInward){
+	$dpTpl = $dpCheckPieces[0]->template;
+	foreach($dpTpl->tileBlocks as $idx => $tb){
+		[$cx, , $cz] = $dpTpl->position($idx);
+		if(!$tb instanceof \pocketmine\block\Chest){
+			$dpChestsInward = false;
+			break;
+		}
+		[$fdx, , $fdz] = Facing::OFFSET[$tb->getFacing()];
+		$wantX = 10 <=> $cx;
+		$wantZ = 10 <=> $cz;
+		if($fdx !== $wantX || $fdz !== $wantZ){
+			$dpChestsInward = false;
+			break;
+		}
+	}
+}
+check($dpChestsInward, "DesertPyramidBuilder chests all face inward toward chamber center");
+
+// SwampHutBuilder: vanilla flat single-tier roof (sizeY === 5, max solid y === 4)
+$swampHutLoc = \Newlandpe\CubiomesGenerator\locate\StructureLocator::locate($jtNative, 913997947, \Cubiomes\DIM_OVERWORLD, "swamp_hut", 0, 0);
+$shCheckPieces = $swampHutLoc !== null ? (new \Newlandpe\CubiomesGenerator\structure\builder\SwampHutBuilder($jtNative))->build(
+	new \Newlandpe\CubiomesGenerator\structure\StructureRequest("swamp_hut", $swampHutLoc->x, $swampHutLoc->z, []),
+	new \pocketmine\utils\Random(123)
+) : [];
+$hutFlatRoof = $shCheckPieces !== [] && $shCheckPieces[0]->template->sizeY === 5;
+if($hutFlatRoof){
+	foreach($shCheckPieces[0]->template->blocks as $idx => $_){
+		[, $ly, ] = $shCheckPieces[0]->template->position($idx);
+		if($ly >= 5){
+			$hutFlatRoof = false;
+			break;
+		}
+	}
+}
+check($hutFlatRoof, "SwampHutBuilder has vanilla flat single-tier roof (height 5)");
+
 finish();
