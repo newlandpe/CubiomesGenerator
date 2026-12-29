@@ -109,6 +109,38 @@ final class PieceCanvas{
 		return (new StructureTemplate($this->sizeX, $this->sizeY, $this->sizeZ, $this->blocks, $this->tiles))->rotated($rotation & 3);
 	}
 
+	/**
+	 * Converts canonical (+z forward) coordinates to world orientation matching cubiomes rotPos():
+	 * rot 0 (NORTH): (x, D-1-z) -> mirrored(false)
+	 * rot 1 (EAST):  (z, x)     -> mirrored(false)->rotated(1)
+	 * rot 2 (SOUTH): (x, z)     -> identity
+	 * rot 3 (WEST):  (D-1-z, x) -> rotated(1)
+	 */
+	public function toOrientedTemplate(int $cubiomesRot) : StructureTemplate{
+		$template = new StructureTemplate($this->sizeX, $this->sizeY, $this->sizeZ, $this->blocks, $this->tiles);
+		return match($cubiomesRot & 3){
+			0 => $template->mirrored(false),
+			1 => $template->mirrored(false)->rotated(1),
+			2 => $template,
+			default => $template->rotated(1),
+		};
+	}
+
+	/**
+	 * Inverse of toOrientedTemplate(): maps world offset (dx, dz) from piece bb0
+	 * back to canonical local (lx, lz) before orientation.
+	 *
+	 * @return array{int, int}
+	 */
+	public static function worldOffsetToLocal(int $dx, int $dz, int $sizeX, int $sizeZ, int $cubiomesRot) : array{
+		return match($cubiomesRot & 3){
+			0 => [$dx, $sizeZ - 1 - $dz],
+			1 => [$dz, $dx],
+			2 => [$dx, $dz],
+			default => [$dz, $sizeZ - 1 - $dx],
+		};
+	}
+
 	private function idx(int $x, int $y, int $z) : int{
 		return ($x * $this->sizeY + $y) * $this->sizeZ + $z;
 	}
