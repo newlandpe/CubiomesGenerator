@@ -1,6 +1,6 @@
 # Structures & Templates
 
-Procedural structures are **always enabled**, even when `plugin_data/CubiomesGenerator/structures/` is empty. Template-based structures are enabled automatically once template files are present in that directory.
+Procedural structures are **always enabled**, even when no datapack is installed. Template-based structures, trees, vegetation, and container loot tables are enabled automatically once a vanilla Java Edition datapack is present in `plugin_data/CubiomesGenerator/datapack/`.
 
 Container loot (chests, barrels, and jungle temple dispensers) is generated deterministically from the world seed using Java Edition datapack loot tables (`datapack/data/minecraft/loot_table/`).
 
@@ -18,18 +18,18 @@ Container loot (chests, barrels, and jungle temple dispensers) is generated dete
 | Overworld | Swamp Hut | Procedural | No | Stilts, cauldron, crafting table, flower pot |
 | Overworld | Desert Well | Procedural | No | Sandstone well with water pool |
 | Overworld | Amethyst Geode | Procedural | No | Smooth basalt, calcite, and amethyst layers |
-| Overworld | Pillager Outpost | Template | Yes | Watchtower rotation from `cubiomes` + surrounding attachments |
+| Overworld | Pillager Outpost | Template | Yes | Jigsaw assembly driven by Java datapack with watchtower rotation from `cubiomes` |
 | Overworld | Igloo | Template | Yes | Exact basement flag, shaft length, and orientation |
 | Overworld | Shipwreck | Template | Yes | Exact piece variant and rotation from `cubiomes` |
 | Overworld | Ocean Ruin | Template | Yes | Full cluster layout (deduplicated cold variants) |
 | Overworld | Ruined Portal | Template | Yes | Exact giant/underground/rotation/mirror variant |
 | Overworld | Trial Chambers | Template | Yes | Exact `end_1`/`end_2`, rotation, Y level, and reward loot |
-| Overworld | Village | Template | No | Exact town center `start`, rotation, and `abandoned` zombie variant |
-| Overworld | Woodland Mansion | Template | No | Vanilla layout rules with BDS room templates |
-| Overworld | Ancient City | Template | No | Exact `city_center_1..3`, rotation, and Y anchor |
+| Overworld | Village | Template | Yes | Jigsaw assembly with exact town center `start`, rotation, `abandoned` variant, and chest loot |
+| Overworld | Woodland Mansion | Template | Yes | Vanilla layout rules with Java datapack room templates and chest loot |
+| Overworld | Ancient City | Template | Yes | Jigsaw assembly with exact `city_center_1..3`, rotation, Y anchor, and chest loot |
 | Overworld | Trail Ruins | Template | No | Underground jigsaw assembly |
-| Overworld | Overworld Fossil | Template | No | Exact `cubiomes` coal/diamond fossil positions, rotation, and ore count |
-| Overworld | Coral Reef | Template | No | Seed-based placement in warm oceans (not provided by `cubiomes`) |
+| Overworld | Overworld Fossil | Template | No | Exact `cubiomes` coal/diamond fossil positions, rotation, and processors |
+| Overworld | Coral Reef | Procedural | No | Seed-based placement in warm oceans driven by `warm_ocean_vegetation` placed feature |
 | Nether | Nether Fortress | Procedural | Yes | Foundation pillars on bridges, spawner platforms, nether wart planters, loot chests |
 | Nether | Bastion Remnant | Template | Yes | Exact start variant and rotation with loot attachment |
 | Nether | Ruined Portal (Nether) | Template | Yes | Exact variant and orientation |
@@ -38,30 +38,30 @@ Container loot (chests, barrels, and jungle temple dispensers) is generated dete
 | End | End Gateway (inner & outer) | Procedural | No | 20 fixed inner gateways at `Y = 75` plus outer return gateways |
 | End | Outer End Island | Procedural | No | Small floating end-stone islands over the void |
 
-## Installing structure templates
+## Installing a Java Edition datapack
 
-Structure templates belong to Mojang and are not bundled with the plugin. Place `.nbt` and `.mcstructure` files in:
+Minecraft data files belong to Mojang and are not bundled with the plugin. Place an extracted vanilla Java Edition datapack (`.nbt` templates, loot tables, tags, and worldgen JSON) in:
 
 ```text
-plugin_data/CubiomesGenerator/structures/
+plugin_data/CubiomesGenerator/datapack/
 ```
 
-Copy them from a Bedrock Dedicated Server installation (preserving paths under `behavior_packs/vanilla/structures/`), or extract them using `bin/fetch-structures.php` from the [`ext-cubiomes`](https://github.com/newlandpe/ext-cubiomes) repository.
+Expected layout:
 
-From a local BDS archive:
-
-```bash
-php /path/to/ext-cubiomes/bin/fetch-structures.php \
-  --source=/path/to/bedrock-server.zip \
-  --out=/path/to/PocketMine-MP/plugin_data/CubiomesGenerator
+```text
+plugin_data/CubiomesGenerator/datapack/
+└── data/
+    └── minecraft/
+        ├── loot_table/
+        ├── structure/
+        ├── tags/
+        └── worldgen/
+            ├── biome/
+            ├── configured_feature/
+            ├── placed_feature/
+            ├── processor_list/
+            ├── structure/
+            └── template_pool/
 ```
 
-Or download the latest Linux BDS archive (requires accepting the Minecraft EULA and Privacy Policy):
-
-```bash
-php /path/to/ext-cubiomes/bin/fetch-structures.php \
-  --accept-eula \
-  --out=/path/to/PocketMine-MP/plugin_data/CubiomesGenerator
-```
-
-Restart the server after installing assets. Overworld trees and Overworld/Nether/End vegetation are generated from the Java Edition datapack (`datapack/data/minecraft/worldgen/configured_feature/`).
+Restart the server after installing the datapack.

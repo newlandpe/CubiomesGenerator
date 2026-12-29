@@ -26,7 +26,7 @@ Permission: `cubiomesgenerator.command.locate` (default: `op`). Both commands ac
 ## Documentation
 
 - [Configuration & Presets](docs/configuration.md) — generators (`cubiomes`, `cubiomes_nether`, `cubiomes_end`), version/flag presets, and creating Nether/End worlds.
-- [Structures & Templates](docs/structures.md) — full structure matrix, container loot, and installing BDS templates.
+- [Structures & Templates](docs/structures.md) — full structure matrix, container loot, and installing a Java Edition datapack.
 - [Developer API](docs/api.md) — recipes for slime chunks, biome queries, End gateways, and seed-finding helpers.
 
 ## Plugin tests
@@ -43,7 +43,7 @@ The real-server test loads the plugin and probe from source folders through DevT
 DEVTOOLS_PHAR=/path/to/DevTools.phar tests/server/run.sh /path/to/php /path/to/PocketMine-MP.phar [work-directory]
 ```
 
-Set `CB_PHP_ARGS` to override the default `-n` PHP arguments. Set `CB_STRUCTURES` to a directory of downloaded structure templates to include the structure checks. DevTools must be compatible with the PocketMine-MP build under test.
+Set `CB_PHP_ARGS` to override the default `-n` PHP arguments. Set `CB_DATAPACK` to a Java Edition datapack directory to include the structure checks. DevTools must be compatible with the PocketMine-MP build under test.
 
 ## Contributing
 
