@@ -578,6 +578,76 @@ check($overwrittenChunk->getBlockStateId(0, 60, 1) === Block::EMPTY_STATE_ID
 	&& $overwrittenChunk->getBlockStateId(1, 60, 0) === Block::EMPTY_STATE_ID,
 	"without KEEP_AIR template air overwrites existing terrain");
 
+echo "-- Locate (biomes & structures)\n";
+$locBiome = \Newlandpe\CubiomesGenerator\locate\BiomeCatalog::class;
+$locStruct = \Newlandpe\CubiomesGenerator\locate\StructureCatalog::class;
+check($locBiome::resolve("minecraft:cherry_grove")["id"] === 185, "BiomeCatalog strips minecraft: prefix");
+check($locBiome::resolve("snowy_tundra")["name"] === "snowy_plains", "BiomeCatalog resolves legacy alias");
+check($locBiome::resolve("no_such_biome") === null, "BiomeCatalog rejects unknown biome");
+check(in_array("cherry_grove", $locBiome::suggest("chery_grove", \Cubiomes\DIM_OVERWORLD), true), "BiomeCatalog suggests close Overworld match");
+
+check($locStruct::resolve("minecraft:woodland_mansion", \Cubiomes\DIM_OVERWORLD)["name"] === "mansion", "StructureCatalog resolves woodland_mansion alias");
+check($locStruct::resolve("ocean_monument", \Cubiomes\DIM_OVERWORLD)["name"] === "monument", "StructureCatalog resolves ocean_monument alias");
+check($locStruct::resolve("ruined_portal", \Cubiomes\DIM_NETHER)["name"] === "ruined_portal_n", "StructureCatalog maps ruined_portal in Nether");
+check($locStruct::resolve("village", \Cubiomes\DIM_NETHER) === null, "StructureCatalog rejects Overworld structure in Nether");
+check(in_array("village", $locStruct::suggest("vilage", \Cubiomes\DIM_OVERWORLD), true), "StructureCatalog suggests close match");
+
+$locMap = \Newlandpe\CubiomesGenerator\generator\BlockStateMap::create();
+$owNative = new \Cubiomes\WorldGenerator(913997947, $locMap, \Cubiomes\MC_1_21, \Cubiomes\DIM_OVERWORLD);
+$netherNative = new \Cubiomes\WorldGenerator(913997947, $locMap, \Cubiomes\MC_1_21, \Cubiomes\DIM_NETHER);
+$endNative = new \Cubiomes\WorldGenerator(913997947, $locMap, \Cubiomes\MC_1_21, \Cubiomes\DIM_END);
+
+foreach([
+	["plains", $owNative, \Cubiomes\DIM_OVERWORLD, 1, [64, 96]],
+	["cherry_grove", $owNative, \Cubiomes\DIM_OVERWORLD, 185, [96, 128, 64]],
+	["deep_dark", $owNative, \Cubiomes\DIM_OVERWORLD, 183, [-48, -32]],
+	["crimson_forest", $netherNative, \Cubiomes\DIM_NETHER, 171, [64, 32, 96]],
+	["end_highlands", $endNative, \Cubiomes\DIM_END, 42, [64]],
+] as [$bName, $bNative, $bDim, $bId, $bYs]){
+	$res = \Newlandpe\CubiomesGenerator\locate\BiomeLocator::locate($bNative, $bDim, $bName, 0, 0);
+	$matched = false;
+	if($res !== null){
+		foreach($bYs as $sy){
+			if($bNative->getJavaBiomeAt($res->x, $sy, $res->z) === $bId){
+				$matched = true;
+				break;
+			}
+		}
+	}
+	check($res !== null && $matched, "BiomeLocator finds $bName" . ($res !== null ? " at ({$res->x}, " . ($res->y ?? "~") . ", {$res->z}) dist={$res->distance}" : ""));
+}
+
+foreach([
+	["village", $owNative, \Cubiomes\DIM_OVERWORLD],
+	["stronghold", $owNative, \Cubiomes\DIM_OVERWORLD],
+	["mansion", $owNative, \Cubiomes\DIM_OVERWORLD],
+	["fossil", $owNative, \Cubiomes\DIM_OVERWORLD],
+	["coral", $owNative, \Cubiomes\DIM_OVERWORLD],
+	["fortress", $netherNative, \Cubiomes\DIM_NETHER],
+	["end_city", $endNative, \Cubiomes\DIM_END],
+	["end_gateway", $endNative, \Cubiomes\DIM_END],
+] as [$sName, $sNative, $sDim]){
+	$res = \Newlandpe\CubiomesGenerator\locate\StructureLocator::locate($sNative, 913997947, $sDim, $sName, 0, 0);
+	check($res !== null, "StructureLocator finds $sName" . ($res !== null ? " at ({$res->x}, " . ($res->y ?? "~") . ", {$res->z}) dist={$res->distance}" : ""));
+}
+
+$pkt = \pocketmine\network\mcpe\protocol\serializer\AvailableCommandsPacketAssembler::assemble([
+	new \pocketmine\network\mcpe\protocol\types\command\CommandData(
+		"locate",
+		"Locate",
+		0,
+		\pocketmine\network\mcpe\protocol\types\command\CommandPermissions::NORMAL,
+		null,
+		[],
+		[]
+	),
+], [], []);
+$ev = new \pocketmine\event\server\DataPacketSendEvent([], [$pkt]);
+(new \Newlandpe\CubiomesGenerator\listener\LocateCommandPacketListener())->onDataPacketSend($ev);
+$updated = $ev->getPackets()[0];
+$dis = \pocketmine\network\mcpe\protocol\serializer\AvailableCommandsPacketDisassembler::disassemble($updated);
+check(count($dis->commandData) === 1 && count($dis->commandData[0]->overloads) === 2, "LocateCommandPacketListener adds 2 Bedrock overloads");
+
 $directory = $argv[1] ?? __DIR__ . "/../structures";
 if(!is_dir($directory)){
 	echo "\n(no templates in $directory: skipping the tests which need them)\n";
