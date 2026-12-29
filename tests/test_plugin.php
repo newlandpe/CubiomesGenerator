@@ -923,8 +923,8 @@ if($cfDir !== null){
 	$cgPetals = $cg["counts"]["Pink Petals"] ?? 0;
 	check($cgPetals > 0, "cherry_grove generates Pink Petals ($cgPetals)");
 
-	// Bamboo jungle: Bamboo
-	$bj = $scanBiome("bamboo_jungle", 1);
+	// Bamboo jungle: Bamboo (scan radius 3 so we include actual bamboo groves beyond noise clearings)
+	$bj = $scanBiome("bamboo_jungle", 3);
 	$bjBamboo = $bj["counts"]["Bamboo"] ?? 0;
 	check($bjBamboo > 0, "bamboo_jungle generates Bamboo ($bjBamboo)");
 
@@ -1113,6 +1113,112 @@ if($cfDir !== null){
 		}
 		check($pumpkinHits <= 5, "patch_pumpkin rarity 1/300 yields $pumpkinHits/200 plains chunks (<=5)");
 		check($plainsTreeCount >= 1 && $plainsTreeCount <= 30, "trees_plains yields $plainsTreeCount trees in 200 chunks (1..30)");
+
+		// minimum_size parsing from vanilla configured_feature JSON
+		TreeLibrary::setDirectory($cfDir);
+		VegetationLibrary::setDirectory($cfDir);
+		$treeLib = TreeLibrary::get();
+		if($treeLib !== null){
+			$megaJungle = $treeLib->feature("mega_jungle_tree");
+			$darkOak = $treeLib->feature("dark_oak");
+			$jungleBush = $treeLib->feature("jungle_bush");
+			$oak = $treeLib->feature("oak");
+			check($megaJungle !== null && $megaJungle->minLowerRadius === 1 && $megaJungle->minUpperRadius === 2,
+				"mega_jungle_tree minimum_size is lower=1 upper=2");
+			check($darkOak !== null && $darkOak->minLowerRadius === 0 && $darkOak->minUpperRadius === 2,
+				"dark_oak minimum_size is lower=0 upper=2");
+			check($jungleBush !== null && $jungleBush->minLowerRadius === 0 && $jungleBush->minUpperRadius === 0,
+				"jungle_bush minimum_size is lower=0 upper=0");
+			check($oak !== null && $oak->minLowerRadius === 0 && $oak->minUpperRadius === 1,
+				"oak minimum_size is lower=0 upper=1");
+		}
+
+		// 2D Simplex noise range and bamboo noise_based_count distribution
+		$pfBamboo = $wgLib->placedFeature("bamboo");
+		if($pfBamboo !== null){
+			$noiseOk = true;
+			$bambooTotal = 0;
+			$zeroChunks = 0;
+			for($i = 0; $i < 200; ++$i){
+				$x = ($i % 20) * 64 - 640;
+				$z = intdiv($i, 20) * 64 - 320;
+				$n = \Newlandpe\CubiomesGenerator\worldgen\PlacedFeature::smoothNoise($x / 80.0, $z / 80.0, 2345);
+				if($n < -1.0 || $n > 1.0){
+					$noiseOk = false;
+				}
+				$bRng = new pocketmine\utils\Random(12345 + $i);
+				$c = $pfBamboo->evaluateCount($bRng, $x, $z);
+				$bambooTotal += $c;
+				if($c === 0){
+					++$zeroChunks;
+				}
+			}
+			$bambooAvg = $bambooTotal / 200.0;
+			check($noiseOk, "PlacedFeature::smoothNoise stays within [-1, 1]");
+			check($bambooAvg >= 20.0 && $bambooAvg <= 85.0 && $zeroChunks > 0,
+				sprintf("bamboo noise_based_count avg=%.1f/chunk with %d clearings (expected 20..85)", $bambooAvg, $zeroChunks));
+		}
+
+		// Verify real bamboo_jungle mega_jungle_tree density and chunk-border determinism
+		$bjLoc = \Newlandpe\CubiomesGenerator\locate\BiomeLocator::locate($vegNative, \Cubiomes\DIM_OVERWORLD, "bamboo_jungle", 0, 0);
+		if($bjLoc !== null && $treeLib !== null){
+			$bjGen = new CubiomesWorldGenerator(913997947, "");
+			$bjNative = (new ReflectionProperty(\Newlandpe\CubiomesGenerator\generator\AbstractCubiomesGenerator::class, "native"))->getValue($bjGen);
+			$bjPlacer = new TreePlacer($bjNative, 913997947, -64, 320);
+			$bjRef = new ReflectionMethod(TreePlacer::class, "planChunkTrees");
+			$bjChunks = 0;
+			$megaCount = 0;
+			$bushCount = 0;
+			$cx0 = $bjLoc->x >> 4;
+			$cz0 = $bjLoc->z >> 4;
+			for($dx = -3; $dx <= 3; ++$dx){
+				for($dz = -3; $dz <= 3; ++$dz){
+					$tcx = $cx0 + $dx;
+					$tcz = $cz0 + $dz;
+					++$bjChunks;
+					$entries = $bjRef->invoke($bjPlacer, $tcx, $tcz, $treeLib, $wgLib, null);
+					foreach($entries as $e){
+						if($e["feature"] === "mega_jungle_tree"){
+							++$megaCount;
+						}elseif($e["feature"] === "jungle_bush"){
+							++$bushCount;
+						}
+					}
+				}
+			}
+			$megaAvg = $bjChunks > 0 ? $megaCount / $bjChunks : 0.0;
+			check($bjChunks > 0 && $megaAvg <= 4.0,
+				sprintf("bamboo_jungle mega_jungle_tree avg=%.2f/chunk across %d chunks (<=4.0, bushes=%d)", $megaAvg, $bjChunks, $bushCount));
+			check($megaCount > 0 || $bushCount > 0,
+				"bamboo_jungle still spawns trees or bushes (mega=$megaCount, bush=$bushCount)");
+
+			// Chunk-border determinism on bamboo_jungle pair
+			$pair = [[$cx0, $cz0], [$cx0 + 1, $cz0]];
+			$runPair = static function(array $coords) : array{
+				$g = new CubiomesWorldGenerator(913997947, "");
+				$w = new pocketmine\world\SimpleChunkManager(-64, 320);
+				foreach($coords as [$cx, $cz]){
+					$g->generateChunk($w, $cx, $cz);
+					$g->populateChunk($w, $cx, $cz);
+				}
+				$h = [];
+				foreach($coords as [$cx, $cz]){
+					$c = $w->getChunk($cx, $cz);
+					$buf = "";
+					for($x = 0; $x < 16; ++$x){
+						for($z = 0; $z < 16; ++$z){
+							for($y = 55; $y < 140; ++$y){
+								$buf .= $c->getBlockStateId($x, $y, $z) . ",";
+							}
+						}
+					}
+					$h["$cx:$cz"] = hash("xxh64", $buf);
+				}
+				ksort($h);
+				return $h;
+			};
+			check($runPair($pair) === $runPair(array_reverse($pair)), "bamboo_jungle chunk generation is order-independent");
+		}
 	}
 
 	// Chunk-order determinism with both TreeLibrary + VegetationLibrary active + benchmark
