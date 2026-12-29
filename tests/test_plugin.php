@@ -37,6 +37,7 @@ use Newlandpe\CubiomesGenerator\tree\TreeLibrary;
 use Newlandpe\CubiomesGenerator\tree\TreePlacer;
 use Newlandpe\CubiomesGenerator\vegetation\JavaVegetationLoader;
 use Newlandpe\CubiomesGenerator\vegetation\VegetationLibrary;
+use Newlandpe\CubiomesGenerator\worldgen\WorldgenFeatureLibrary;
 use pocketmine\block\Block;
 use pocketmine\block\Rail;
 use pocketmine\block\RuntimeBlockStateRegistry;
@@ -488,15 +489,10 @@ check($syntheticTree !== null && $syntheticTree->id === "oak"
 	&& $syntheticTree->foliageStates !== [] && $syntheticTree->dirtState !== null,
 	"JavaTreeLoader parses minecraft:tree configured_feature");
 
-check(TreePlacer::chooseTree(4, 100, 50) === "oak"
-	&& TreePlacer::chooseTree(21, 100, 5) === "mega_jungle_tree"
-	&& TreePlacer::chooseTree(178, 100, 10) === "pine"
-	&& TreePlacer::chooseTree(184, 100, 5) === "tall_mangrove"
-	&& TreePlacer::chooseTree(185, 100, 0) === "cherry"
-	&& TreePlacer::chooseTree(186, 100, 0) === "pale_oak"
-	&& TreePlacer::chooseTree(177, 1, 10) === "birch"
-	&& TreePlacer::chooseTree(2, 0, 0) === null,
-	"TreePlacer::chooseTree maps Java biome IDs to configured_feature names");
+check(\Newlandpe\CubiomesGenerator\locate\BiomeCatalog::nameForId(1) === "plains"
+	&& \Newlandpe\CubiomesGenerator\locate\BiomeCatalog::nameForId(184) === "mangrove_swamp"
+	&& \Newlandpe\CubiomesGenerator\locate\BiomeCatalog::nameForId(185) === "cherry_grove",
+	"BiomeCatalog::nameForId maps Java biome IDs to canonical datapack names");
 
 $makeEmptyChunk = static function() : pocketmine\world\format\Chunk{
 	$subs = [];
@@ -982,10 +978,42 @@ if($cfDir !== null){
 	check(($ds["counts"]["Cactus"] ?? 0) > 0 && ($ds["counts"]["Dead Bush"] ?? 0) > 0,
 		"desert generates Cactus=" . ($ds["counts"]["Cactus"] ?? 0) . " Dead Bush=" . ($ds["counts"]["Dead Bush"] ?? 0));
 
-	// Swamp: Blue Orchid & Lily Pad
+	// Swamp: Lily Pad near swamp center + Blue Orchid on a passing flower_swamp (rarity=1/32) roll
 	$sw = $scanBiome("swamp", 1);
-	check(($sw["counts"]["Blue Orchid"] ?? 0) > 0 && ($sw["counts"]["Lily Pad"] ?? 0) > 0,
-		"swamp generates Blue Orchid=" . ($sw["counts"]["Blue Orchid"] ?? 0) . " Lily Pad=" . ($sw["counts"]["Lily Pad"] ?? 0));
+	$swOrchids = 0;
+	$swLoc = \Newlandpe\CubiomesGenerator\locate\BiomeLocator::locate($vegNative, \Cubiomes\DIM_OVERWORLD, "swamp", 0, 0);
+	$swPf = WorldgenFeatureLibrary::get()?->placedFeature("flower_swamp");
+	if($swLoc !== null && $swPf !== null){
+		$swW = new pocketmine\world\SimpleChunkManager(-64, 320);
+		for($dx = -20; $dx <= 20 && $swOrchids === 0; ++$dx){
+			for($dz = -20; $dz <= 20 && $swOrchids === 0; ++$dz){
+				$scx = ($swLoc->x >> 4) + $dx;
+				$scz = ($swLoc->z >> 4) + $dz;
+				$srng = new pocketmine\utils\Random((int) hexdec(substr(hash("xxh64", "913997947:java_veg_pf:flower_swamp:$scx:$scz"), 0, 8)) & 0x7fffffff);
+				if($swPf->evaluateCount($srng, $scx << 4, $scz << 4) <= 0){
+					continue;
+				}
+				$sh = $vegNative->getSurfaceHeight(($scx << 4) + 8, ($scz << 4) + 8);
+				if($vegNative->getJavaBiomeAt(($scx << 4) + 8, $sh, ($scz << 4) + 8) !== 6){
+					continue;
+				}
+				$owVegGen->generateChunk($swW, $scx, $scz);
+				$owVegGen->populateChunk($swW, $scx, $scz);
+				$sc = $swW->getChunk($scx, $scz);
+				for($x = 0; $x < 16; ++$x){
+					for($z = 0; $z < 16; ++$z){
+						for($y = 55; $y < 100; ++$y){
+							if($vReg->fromStateId($sc->getBlockStateId($x, $y, $z))->getName() === "Blue Orchid"){
+								++$swOrchids;
+							}
+						}
+					}
+				}
+			}
+		}
+	}
+	check($swOrchids > 0 && ($sw["counts"]["Lily Pad"] ?? 0) > 0,
+		"swamp generates Blue Orchid=$swOrchids Lily Pad=" . ($sw["counts"]["Lily Pad"] ?? 0));
 
 	// Nether: Crimson/Warped roots & huge fungi
 	$nVegNative = new \Cubiomes\WorldGenerator(913997947, blockMap(), \Cubiomes\MC_1_21, \Cubiomes\DIM_NETHER);
@@ -1037,6 +1065,58 @@ if($cfDir !== null){
 		}
 	}
 	check($chorusBlocks > 0, "end_highlands generates chorus blocks ($chorusBlocks)");
+
+	// Worldgen placed_feature modifiers, random_selector chances, and statistical rarity in plains
+	$wgLib = WorldgenFeatureLibrary::get();
+	if($wgLib !== null){
+		$pfPumpkin = $wgLib->placedFeature("patch_pumpkin");
+		$pfBerryCommon = $wgLib->placedFeature("patch_berry_common");
+		$pfBerryRare = $wgLib->placedFeature("patch_berry_rare");
+		$pfFlowerDef = $wgLib->placedFeature("flower_default");
+		$pfTreesMeadow = $wgLib->placedFeature("trees_meadow");
+		$pfWarmOcean = $wgLib->placedFeature("warm_ocean_vegetation");
+		$pfChorus = $wgLib->placedFeature("chorus_plant");
+		$pfTreesSwamp = $wgLib->placedFeature("trees_swamp");
+		$pfTreesMangrove = $wgLib->placedFeature("trees_mangrove");
+		check($pfPumpkin !== null && ($pfPumpkin->modifiers[0]["chance"] ?? 0) === 300
+			&& $pfBerryCommon !== null && ($pfBerryCommon->modifiers[0]["chance"] ?? 0) === 32
+			&& $pfBerryRare !== null && ($pfBerryRare->modifiers[0]["chance"] ?? 0) === 384
+			&& $pfFlowerDef !== null && ($pfFlowerDef->modifiers[0]["chance"] ?? 0) === 32
+			&& $pfTreesMeadow !== null && ($pfTreesMeadow->modifiers[0]["chance"] ?? 0) === 100
+			&& $pfWarmOcean !== null && ($pfWarmOcean->modifiers[0]["type"] ?? "") === "noise_based_count"
+			&& ($pfWarmOcean->modifiers[0]["ratio"] ?? 0) === 20 && ($pfWarmOcean->modifiers[0]["factor"] ?? 0.0) === 400.0
+			&& $pfChorus !== null && ($pfChorus->modifiers[0]["count"]["min_inclusive"] ?? -1) === 0
+			&& ($pfChorus->modifiers[0]["count"]["max_inclusive"] ?? -1) === 4
+			&& $pfTreesSwamp !== null && $pfTreesSwamp->maxWaterDepth === 2
+			&& $pfTreesMangrove !== null && $pfTreesMangrove->maxWaterDepth === 5,
+			"placed_feature modifiers and water depths match vanilla datapack");
+
+		$selPlains = $wgLib->selector("trees_plains");
+		$selJungle = $wgLib->selector("trees_jungle");
+		$selMangrove = $wgLib->selector("mangrove_vegetation");
+		$selDark = $wgLib->selector("dark_forest_vegetation");
+		$selMush = $wgLib->selector("mushroom_island_vegetation");
+		check($selPlains !== null && $selPlains->kind === "random_selector" && abs($selPlains->entries[0]["chance"] - 0.33333334) < 1e-5
+			&& $selJungle !== null && count($selJungle->entries) === 3 && abs($selJungle->entries[2]["chance"] - 0.33333334) < 1e-5
+			&& $selMangrove !== null && abs($selMangrove->entries[0]["chance"] - 0.85) < 1e-5
+			&& $selDark !== null && count($selDark->entries) === 5 && abs($selDark->entries[0]["chance"] - 0.025) < 1e-5
+			&& $selMush !== null && $selMush->kind === "random_boolean_selector",
+			"configured_feature tree and mushroom selectors match vanilla datapack");
+
+		// Statistical rarity over 200 plains placed_feature rolls (avoids full terrain cost)
+		$pumpkinHits = $plainsTreeCount = 0;
+		$pfTreesPlains = $wgLib->placedFeature("trees_plains");
+		for($i = 0; $i < 200; ++$i){
+			$pRng = new pocketmine\utils\Random((int) hexdec(substr(hash("xxh64", "stat:pumpkin:$i"), 0, 8)) & 0x7fffffff);
+			if($pfPumpkin->evaluateCount($pRng, $i * 16, 0) > 0){
+				++$pumpkinHits;
+			}
+			$tRng = new pocketmine\utils\Random((int) hexdec(substr(hash("xxh64", "stat:trees:$i"), 0, 8)) & 0x7fffffff);
+			$plainsTreeCount += $pfTreesPlains !== null ? $pfTreesPlains->evaluateCount($tRng, $i * 16, 0) : 0;
+		}
+		check($pumpkinHits <= 5, "patch_pumpkin rarity 1/300 yields $pumpkinHits/200 plains chunks (<=5)");
+		check($plainsTreeCount >= 1 && $plainsTreeCount <= 30, "trees_plains yields $plainsTreeCount trees in 200 chunks (1..30)");
+	}
 
 	// Chunk-order determinism with both TreeLibrary + VegetationLibrary active + benchmark
 	$plLoc = \Newlandpe\CubiomesGenerator\locate\BiomeLocator::locate($vegNative, \Cubiomes\DIM_OVERWORLD, "plains", 0, 0);
