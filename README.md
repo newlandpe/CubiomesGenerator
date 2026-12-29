@@ -16,6 +16,13 @@ generator-settings=1.21
 
 To enable template-based structures (villages, mansions, ancient cities, trial chambers, bastions, end cities, etc.) and Bedrock Dedicated Server tree features, extract vanilla assets from a Bedrock Dedicated Server into `plugin_data/CubiomesGenerator/` (`structures/`, `loot_tables/`, and `features/`). When `features/` is populated and `ext-cubiomes` exposes `Cubiomes\NO_TREES`, Overworld trees are generated from BDS `minecraft:tree_feature` definitions; otherwise built-in C trees are used. Procedural structures (pyramids, temples, monuments, mineshafts, strongholds, fortresses, buried treasure, geodes, and more) work out of the box without templates.
 
+## Commands
+
+- `/locate biome <biome>` — finds the nearest matching biome (including 3D cave, Nether, and End biomes) asynchronously using `ext-cubiomes`.
+- `/locate structure <structure>` — finds the nearest matching structure supported by the generator asynchronously using `ext-cubiomes`.
+
+Permission: `cubiomesgenerator.command.locate` (default: `op`). Both commands accept optional `minecraft:` prefixes and legacy/Bedrock aliases, and provide native Bedrock tab-completion.
+
 ## Documentation
 
 - [Configuration & Presets](docs/configuration.md) — generators (`cubiomes`, `cubiomes_nether`, `cubiomes_end`), version/flag presets, and creating Nether/End worlds.
