@@ -75,7 +75,7 @@ final class Main extends PluginBase{
 	/** Populates the surroundings of the nearest village and pillager outpost. */
 	private function probeStructures() : void{
 		$world = $this->getServer()->getWorldManager()->getDefaultWorld();
-		$dir = $this->getServer()->getDataPath() . "plugin_data/CubiomesGenerator/structures";
+		$dir = $this->getServer()->getDataPath() . "plugin_data/CubiomesGenerator/datapack/data/minecraft/structure";
 		if(!is_dir("$dir/village")){
 			$this->getServer()->shutdown();
 			return;

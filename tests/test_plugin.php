@@ -51,66 +51,52 @@ use pocketmine\data\bedrock\block\BlockLegacyMetadata;
 use pocketmine\item\SplashPotion;
 use pocketmine\math\Facing;
 use pocketmine\nbt\BigEndianNbtSerializer;
-use pocketmine\nbt\LittleEndianNbtSerializer;
 use pocketmine\nbt\NBT;
-use pocketmine\nbt\tag\ByteArrayTag;
 use pocketmine\nbt\tag\ByteTag;
 use pocketmine\nbt\tag\CompoundTag;
-use pocketmine\nbt\tag\IntArrayTag;
 use pocketmine\nbt\tag\IntTag;
 use pocketmine\nbt\tag\ListTag;
 use pocketmine\nbt\TreeRoot;
-use pocketmine\world\format\io\GlobalBlockStateHandlers;
 
-echo "-- .mcstructure parser\n";
+echo "-- Java .nbt parser\n";
 
-$serializer = GlobalBlockStateHandlers::getSerializer();
 $stairs = VanillaBlocks::OAK_STAIRS()->setFacing(Facing::NORTH);
-$palette = [];
-foreach([VanillaBlocks::AIR(), VanillaBlocks::STONE(), $stairs, VanillaBlocks::CHEST()] as $block){
-	$palette[] = $serializer->serialize($block->getStateId())->toNbt();
-}
-//2x2x3, ZYX order; -1 is void
-$indices = [1, 0, 2, 3, -1, 1, 1, 1, 1, 0, 0, -1];
-
-function mcstructure(array $palette, array $indices, int $version, bool $compress = false, int $secondLayer = 1) : string{
-	$layers = [];
-	foreach([$indices, ...($secondLayer === 1 ? [array_fill(0, count($indices), -1)] : [])] as $layer){
-		$layers[] = $version === 2 ? new IntArrayTag($layer)
-			: new ListTag(array_map(fn($v) => new IntTag($v), $layer), NBT::TAG_Int);
-	}
-	$structure = CompoundTag::create()
-		->setTag("block_indices", new ListTag($layers))
-		->setTag("entities", new ListTag([]))
-		->setTag("palette", CompoundTag::create()->setTag("default", CompoundTag::create()
-			->setTag("block_palette", new ListTag($palette))
-			->setTag("block_position_data", CompoundTag::create())));
-	$le = new LittleEndianNbtSerializer();
+// 2x2x3: stone, north-facing oak stairs, and chest
+function javaTemplateNbt(array $palette, array $blocks, array $size = [2, 2, 3], bool $gzip = false) : string{
+	$be = new BigEndianNbtSerializer();
 	$root = CompoundTag::create()
-		->setInt("format_version", $version)
-		->setTag("size", new ListTag([new IntTag(2), new IntTag(2), new IntTag(3)]))
-		->setTag("structure_world_origin", new ListTag([new IntTag(0), new IntTag(0), new IntTag(0)]));
-	if($compress){
-		$root->setByte("structure_compression_type", 1);
-		$root->setTag("structure", new ByteArrayTag(zlib_encode($le->write(new TreeRoot($structure)), ZLIB_ENCODING_DEFLATE)));
-	}else{
-		$root->setTag("structure", $structure);
-	}
-	return $le->write(new TreeRoot($root));
+		->setInt("DataVersion", 3953)
+		->setTag("size", new ListTag(array_map(static fn(int $v) : IntTag => new IntTag($v), $size), NBT::TAG_Int))
+		->setTag("palette", new ListTag($palette, NBT::TAG_Compound))
+		->setTag("blocks", new ListTag($blocks, NBT::TAG_Compound));
+	$raw = $be->write(new TreeRoot($root));
+	return $gzip ? gzencode($raw) : $raw;
 }
 
-$v1 = TemplateLoader::parseBedrock(mcstructure($palette, $indices, 1));
-check([$v1->sizeX, $v1->sizeY, $v1->sizeZ] === [2, 2, 3], "version 1: size");
-check(count($v1->blocks) === 10 && $v1->blocks[$v1->index(0, 0, 0)] === VanillaBlocks::STONE()->getStateId()
-	&& $v1->blocks[$v1->index(0, 0, 2)] === $stairs->getStateId(), "version 1: blocks and ZYX order, -1 skipped");
+$javaPalette = [
+	CompoundTag::create()->setString("Name", "minecraft:stone"),
+	CompoundTag::create()->setString("Name", "minecraft:oak_stairs")
+		->setTag("Properties", CompoundTag::create()->setString("facing", "north")),
+	CompoundTag::create()->setString("Name", "minecraft:chest"),
+];
+$javaBlocks = [
+	CompoundTag::create()->setInt("state", 0)
+		->setTag("pos", new ListTag([new IntTag(0), new IntTag(0), new IntTag(0)], NBT::TAG_Int)),
+	CompoundTag::create()->setInt("state", 1)
+		->setTag("pos", new ListTag([new IntTag(0), new IntTag(0), new IntTag(2)], NBT::TAG_Int)),
+	CompoundTag::create()->setInt("state", 2)
+		->setTag("pos", new ListTag([new IntTag(0), new IntTag(1), new IntTag(0)], NBT::TAG_Int)),
+];
+
+$v1 = TemplateLoader::parseJava(javaTemplateNbt($javaPalette, $javaBlocks));
+check([$v1->sizeX, $v1->sizeY, $v1->sizeZ] === [2, 2, 3], "java nbt: size");
+check(count($v1->blocks) === 3 && $v1->blocks[$v1->index(0, 0, 0)] === VanillaBlocks::STONE()->getStateId()
+	&& $v1->blocks[$v1->index(0, 0, 2)] === $stairs->getStateId(), "java nbt: blocks and palette properties");
 check(array_keys($v1->tileBlocks) === [$v1->index(0, 1, 0)], "chest is recorded as a tile block");
-foreach(["version 2" => mcstructure($palette, $indices, 2), "version 2, one layer" => mcstructure($palette, $indices, 2, secondLayer: 0),
-	"version 2, compressed" => mcstructure($palette, $indices, 2, true)] as $label => $data){
-	check(TemplateLoader::parseBedrock($data)->blocks === $v1->blocks, "$label matches version 1");
-}
-foreach(["version 3" => mcstructure($palette, $indices, 3), "truncated" => substr(mcstructure($palette, $indices, 1), 0, 60),
-	"short index list" => mcstructure($palette, [0, 1], 1), "garbage" => "not nbt at all"] as $label => $data){
-	$tmp = tempnam(sys_get_temp_dir(), "cb") . ".mcstructure";
+check(TemplateLoader::parseJava(javaTemplateNbt($javaPalette, $javaBlocks, gzip: true))->blocks === $v1->blocks, "gzipped java nbt matches raw");
+foreach(["invalid size" => javaTemplateNbt($javaPalette, $javaBlocks, [0, 2, 3]), "truncated" => substr(javaTemplateNbt($javaPalette, $javaBlocks), 0, 20),
+	"garbage" => "not nbt at all"] as $label => $data){
+	$tmp = tempnam(sys_get_temp_dir(), "cb") . ".nbt";
 	file_put_contents($tmp, $data);
 	try{
 		TemplateLoader::load($tmp);
@@ -1880,47 +1866,6 @@ try{
 		"StructureProcessor applies rule, block_rot, and protected_blocks"
 	);
 
-	// Minimal valid gzipped Java NBT template (1x1x1 stone block) for alias resolution tests
-	$nbtRoot = (new \pocketmine\nbt\tag\CompoundTag())
-		->setTag("size", new \pocketmine\nbt\tag\ListTag([
-			new \pocketmine\nbt\tag\IntTag(1),
-			new \pocketmine\nbt\tag\IntTag(1),
-			new \pocketmine\nbt\tag\IntTag(1),
-		]))
-		->setTag("palette", new \pocketmine\nbt\tag\ListTag([
-			(new \pocketmine\nbt\tag\CompoundTag())->setString("Name", "minecraft:stone"),
-		]))
-		->setTag("blocks", new \pocketmine\nbt\tag\ListTag([
-			(new \pocketmine\nbt\tag\CompoundTag())
-				->setTag("pos", new \pocketmine\nbt\tag\ListTag([
-					new \pocketmine\nbt\tag\IntTag(0),
-					new \pocketmine\nbt\tag\IntTag(0),
-					new \pocketmine\nbt\tag\IntTag(0),
-				]))
-				->setInt("state", 0),
-		]));
-	$nbtBytes = gzencode((new \pocketmine\nbt\BigEndianNbtSerializer())->write(new \pocketmine\nbt\TreeRoot($nbtRoot)));
-	$aliasFiles = [
-		"end_city/base_floor.nbt" => "endcity/base_floor",
-		"woodland_mansion/1x1_a1.nbt" => "mansion/1x1_a1",
-		"igloo/top.nbt" => "igloo/igloo_top_trapdoor",
-		"fossil/skull_1.nbt" => "fossils/fossil_skull_01",
-		"pillager_outpost/watchtower.nbt" => "pillageroutpost/watchtower",
-		"underwater_ruin/big_brick_1.nbt" => "ruin/big_ruin1_brick",
-	];
-	foreach(array_keys($aliasFiles) as $rel){
-		file_put_contents("$dpBase/structure/$rel", $nbtBytes);
-	}
-	$aliasLib = new \Newlandpe\CubiomesGenerator\structure\template\StructureLibrary("$dpBase/structure", $tmpDp);
-	$aliasesOk = true;
-	foreach($aliasFiles as $bdsAlias){
-		if($aliasLib->template($bdsAlias) === null){
-			$aliasesOk = false;
-			break;
-		}
-	}
-	check($aliasesOk, "StructureLibrary resolves all 6 Java/BDS path aliases");
-
 	// 1. JavaDatapack::processorFor() normal vs zombie vs unknown
 	@mkdir("$dpBase/worldgen/template_pool/village/plains", 0777, true);
 	file_put_contents("$dpBase/worldgen/template_pool/village/plains/town_centers.json", json_encode([
@@ -2348,7 +2293,7 @@ $iterator = new RecursiveIteratorIterator(new RecursiveDirectoryIterator($direct
 foreach($iterator as $file){
 	$path = $file->getPathname();
 	$relative = substr($path, strlen($directory) + 1);
-	if(!preg_match('/\.(nbt|mcstructure)$/', $relative) || preg_match('~^(bastion|endcity|nether_fossils)/~', $relative)){
+	if(!preg_match('/\.nbt$/', $relative) || preg_match('~^(bastion|end_city|nether_fossils)/~', $relative)){
 		continue;
 	}
 	++$count;
@@ -2459,7 +2404,7 @@ $holes = 0;
 for($layout = 0; $layout < 200; ++$layout){
 	$floor = [];
 	foreach(Newlandpe\CubiomesGenerator\structure\builder\mansion\MansionLayout::generate(new pocketmine\utils\Random($layout), $layout & 3) as [$name, $px, $py, $pz, $turns, $mirror]){
-		$t = $library->template("mansion/$name");
+		$t = $library->template("woodland_mansion/$name");
 		[$fx, $fz] = [$t->sizeX - 1, $t->sizeZ - 1];
 		if($mirror !== null){
 			$t = $t->mirrored($mirror);

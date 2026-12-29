@@ -18,11 +18,11 @@ mkdir -p "$WORK/plugins/CubiomesGenerator/src" "$WORK/plugins/CubiomesProbe"
 cp "$ROOT/plugin.yml" "$WORK/plugins/CubiomesGenerator/"
 cp -r "$ROOT/src/." "$WORK/plugins/CubiomesGenerator/src/"
 cp -r "$ROOT/tests/server/probe/." "$WORK/plugins/CubiomesProbe/"
-# structures are exercised only if the templates have been fetched
-STRUCTURES=${CB_STRUCTURES:-$ROOT/structures}
-if [ -d "$STRUCTURES/village" ]; then
+# datapack is exercised only if a Java Edition datapack is provided
+DATAPACK=${CB_DATAPACK:-$ROOT/datapack}
+if [ -d "$DATAPACK/data/minecraft/structure/village" ]; then
 	mkdir -p "$WORK/plugin_data/CubiomesGenerator"
-	cp -r "$STRUCTURES" "$WORK/plugin_data/CubiomesGenerator/structures"
+	cp -r "$DATAPACK" "$WORK/plugin_data/CubiomesGenerator/datapack"
 fi
 cat > "$WORK/server.properties" <<PROPS
 level-name=world
@@ -37,7 +37,7 @@ PROPS
 cd "$WORK"
 timeout 480 "$PHP" "${PHP_ARGS[@]}" -d extension="$ROOT/modules/cubiomes.so" -d phar.require_hash=1 -d memory_limit=1G \
 	"$PM" --no-wizard --disable-ansi --data="$WORK" --plugins="$WORK/plugins" < /dev/null | tee console.log
-if [ -d "$STRUCTURES/village" ]; then
+if [ -d "$DATAPACK/data/minecraft/structure/village" ]; then
 	grep -qE 'PROBE STRUCTURES .* paths=[1-9][0-9]* tileBlocks=[1-9][0-9]* missingTiles=0 ' console.log
 fi
 grep -q 'PROBE RESULT populated=300 bad=0 ' console.log && echo "SERVER TEST PASSED ($WORK)"
