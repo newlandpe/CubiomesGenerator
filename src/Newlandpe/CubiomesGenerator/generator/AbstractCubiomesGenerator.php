@@ -20,7 +20,6 @@ use pocketmine\world\format\Chunk;
 use pocketmine\world\format\SubChunk;
 use pocketmine\world\generator\Generator;
 use function count;
-use function defined;
 
 /**
  * Shared PocketMine-MP generator base backed by ext-cubiomes.
@@ -47,12 +46,10 @@ abstract class AbstractCubiomesGenerator extends Generator{
 		$this->mcVersion = GeneratorPreset::parseVersion($preset);
 		$this->flags = GeneratorPreset::parseFlags($preset);
 		$this->dimension = $dimension;
-		$useDatapackTrees = $dimension === \Cubiomes\DIM_OVERWORLD && TreeLibrary::get() !== null && defined('Cubiomes\\NO_TREES');
-		$nativeFlags = $this->flags | ($useDatapackTrees ? \Cubiomes\NO_TREES : 0);
-		$this->native = new WorldGenerator($seed, BlockStateMap::create(), $this->mcVersion, $dimension, $nativeFlags);
+		$this->native = new WorldGenerator($seed, BlockStateMap::create(), $this->mcVersion, $dimension, $this->flags);
 		$this->source = $this->createStructureSource();
 		$this->placer = new StructurePlacer($this->native, $dimension);
-		$this->treePlacer = $useDatapackTrees
+		$this->treePlacer = ($dimension === \Cubiomes\DIM_OVERWORLD && TreeLibrary::get() !== null)
 			? new TreePlacer($this->native, $seed, Dimension::minY($dimension), Dimension::maxY($dimension))
 			: null;
 	}

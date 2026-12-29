@@ -76,7 +76,7 @@ final class Main extends PluginBase{
 		}
 
 		if($configuredFeatures === null){
-			$this->getLogger()->notice("No Java configured_feature trees in $datapackDir: using built-in C trees. " .
+			$this->getLogger()->notice("No Java configured_feature trees in $datapackDir: Overworld trees are disabled. " .
 				"See README for instructions to provide a Java Edition datapack.");
 		}else{
 			TreeLibrary::setDirectory($configuredFeatures);
