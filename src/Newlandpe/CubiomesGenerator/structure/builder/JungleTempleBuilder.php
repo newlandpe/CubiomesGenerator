@@ -8,13 +8,15 @@ use Newlandpe\CubiomesGenerator\structure\StructureRequest;
 use Newlandpe\CubiomesGenerator\structure\placement\PlacedPiece;
 use pocketmine\block\Block;
 use pocketmine\block\VanillaBlocks;
+use pocketmine\math\Facing;
 use pocketmine\utils\Random;
 
 /**
  * Vanilla JunglePyramidPiece (12x14x15) with MossStoneSelector weathering,
- * 3-tier stepped battlements, directional stairs, dual tripwire traps,
- * lever/repeater puzzle wall, and vines. Kept at rotation=0 to preserve
- * exact cubiomes container loot offsets.
+ * 3-tier stepped cornice roof and battlements, interior pillars, all three
+ * directional staircases (main->2nd tier, 2nd tier->rooftop, main->basement),
+ * dual tripwire traps, lever/repeater puzzle wall, and wall-attached vines.
+ * Kept at rotation=0 to preserve exact cubiomes container loot offsets.
  */
 final class JungleTempleBuilder extends ProceduralStructureBuilder{
 
@@ -31,6 +33,8 @@ final class JungleTempleBuilder extends ProceduralStructureBuilder{
 		$mossy = self::state("minecraft:mossy_cobblestone", VanillaBlocks::COBBLESTONE());
 		$chiseled = self::state("minecraft:chiseled_stone_bricks", VanillaBlocks::COBBLESTONE());
 		$stairsSouth = self::state("minecraft:cobblestone_stairs", VanillaBlocks::COBBLESTONE(), ["facing" => "south", "half" => "bottom"]);
+		$stairsNorth = self::state("minecraft:cobblestone_stairs", VanillaBlocks::COBBLESTONE(), ["facing" => "north", "half" => "bottom"]);
+		$stairsEast = self::state("minecraft:cobblestone_stairs", VanillaBlocks::COBBLESTONE(), ["facing" => "east", "half" => "bottom"]);
 		$stairsWest = self::state("minecraft:cobblestone_stairs", VanillaBlocks::COBBLESTONE(), ["facing" => "west", "half" => "bottom"]);
 		$wire = self::state("minecraft:redstone_wire", VanillaBlocks::AIR());
 		$repeater = self::state("minecraft:repeater", VanillaBlocks::AIR(), ["facing" => "east", "delay" => "1"]);
@@ -63,7 +67,13 @@ final class JungleTempleBuilder extends ProceduralStructureBuilder{
 		$c->fill(2, $floorY + 5, 2, $sx - 3, $floorY + 6, $sz - 3, $air);
 		$c->fill(3, $floorY + 8, 3, $sx - 4, $sy - 2, $sz - 4, $air);
 
-		// upper tier corner notches, battlements, and narrow arrow-slit windows
+		// exterior stepped stair cornice trim at y = 8 around the 2nd tier
+		$c->fill(1, $floorY + 4, 0, $sx - 2, $floorY + 4, 0, $stairsSouth);
+		$c->fill(1, $floorY + 4, $sz - 1, $sx - 2, $floorY + 4, $sz - 1, $stairsNorth);
+		$c->fill(0, $floorY + 4, 1, 0, $floorY + 4, $sz - 2, $stairsEast);
+		$c->fill($sx - 1, $floorY + 4, 1, $sx - 1, $floorY + 4, $sz - 2, $stairsWest);
+
+		// upper tier corner notches, battlements, and arrow-slit windows
 		foreach([[2, 2], [9, 2], [2, 12], [9, 12]] as [$bx, $bz]){
 			$c->set($bx, $sy - 1, $bz, $air);
 		}
@@ -75,30 +85,48 @@ final class JungleTempleBuilder extends ProceduralStructureBuilder{
 			$c->set(2, $sy - 1, $lz, $air);
 			$c->set(9, $sy - 1, $lz, $air);
 		}
-		$c->set(5, $floorY + 6, 1, $air);
-		$c->set(6, $floorY + 6, 1, $air);
-		$c->set(5, $floorY + 6, 13, $air);
-		$c->set(6, $floorY + 6, 13, $air);
-		$c->set(1, $floorY + 6, 7, $air);
-		$c->set(10, $floorY + 6, 7, $air);
+		$c->fill(5, $floorY + 6, 1, 6, $floorY + 6, 1, $air);
+		$c->fill(5, $floorY + 6, 13, 6, $floorY + 6, 13, $air);
+		$c->fill(1, $floorY + 6, 6, 1, $floorY + 6, 8, $air);
+		$c->fill(10, $floorY + 6, 6, 10, $floorY + 6, 8, $air);
 
-		// front entrance stairs and doorway
+		// front entrance portico, flanking pillars, lintel, and doorway stairs
+		$c->fill(4, $floorY, 0, 4, $floorY + 4, 0, $mossSelector());
+		$c->fill(7, $floorY, 0, 7, $floorY + 4, 0, $mossSelector());
+		$c->fill(5, $floorY + 4, 0, 6, $floorY + 4, 0, $mossSelector());
 		$c->fill(5, $floorY + 1, 0, 6, $floorY + 3, 1, $air);
 		$c->set(5, $floorY, 0, $stairsSouth);
 		$c->set(6, $floorY, 0, $stairsSouth);
 
-		// interior staircase ascending from main floor to second tier (east side)
+		// main-floor interior corner pillars
+		foreach([[3, 4], [8, 4], [3, 10], [8, 10]] as [$px, $pz]){
+			$c->fillRandom($px, $floorY + 1, $pz, $px, $floorY + 3, $pz, $mossSelector);
+		}
+
+		// interior staircase ascending from main floor to second tier (east side, +Z = SOUTH)
 		for($i = 0; $i < 4; ++$i){
 			$c->fill(9, $floorY + 1 + $i, 4 + $i, 10, $floorY + 3 + $i, 4 + $i, $air);
 			$c->set(9, $floorY + 1 + $i, 4 + $i, $stairsSouth);
 			$c->set(10, $floorY + 1 + $i, 4 + $i, $stairsSouth);
 		}
+		$c->fill(9, $floorY + 5, 8, 10, $floorY + 6, 8, $air);
 
-		// interior staircase descending to basement (west-south side)
+		// interior staircase ascending from second tier to 3rd-tier rooftop (x=3..4, z=7..9, +Z = SOUTH)
+		for($i = 0; $i < 3; ++$i){
+			$c->fill(3, $floorY + 5 + $i, 7 + $i, 4, $floorY + 7 + $i, 7 + $i, $air);
+			$c->set(3, $floorY + 5 + $i, 7 + $i, $stairsSouth);
+			$c->set(4, $floorY + 5 + $i, 7 + $i, $stairsSouth);
+		}
+
+		// interior staircase descending to basement (west-south side, ascending -X = WEST)
 		for($i = 0; $i < 4; ++$i){
 			$c->fill(1 + $i, $floorY - $i, 11, 1 + $i, $floorY + 2, 12, $air);
 			$c->set(1 + $i, $floorY - $i, 11, $stairsWest);
 		}
+		// low stairwell guardrail on main floor along z = 10 (leaving pillar at x=3 intact)
+		$c->set(1, $floorY + 1, 10, $mossSelector());
+		$c->set(2, $floorY + 1, 10, $mossSelector());
+		$c->set(4, $floorY + 1, 10, $mossSelector());
 
 		// basement trap corridor partition wall
 		$c->fillRandom(1, 1, 5, 8, 3, 5, $mossSelector);
@@ -139,27 +167,30 @@ final class JungleTempleBuilder extends ProceduralStructureBuilder{
 			$c->set(10, 2, 4, $wire);
 		}
 
-		// vine accents disguising dispensers and weathering exterior walls
+		// vine accents disguising dispensers and weathering interior walls (never punching holes in outer walls)
 		if($vineNorth !== $air && $vineSouth !== $air && $vineEast !== $air && $vineWest !== $air){
 			$c->set(4, 1, 3, $vineNorth);
 			$c->set(10, 1, 3, $vineSouth);
-			foreach([1, 4, 8] as $vx){
-				$c->fill($vx, $floorY + 1, 0, $vx, $floorY + 3, 0, $vineSouth);
+			foreach([2, 6] as $vz){
+				$c->fill(1, $floorY + 1, $vz, 1, $floorY + 3, $vz, $vineWest);
 			}
-			foreach([2, 6, 11] as $vz){
-				$c->fill(0, $floorY + 1, $vz, 0, $floorY + 3, $vz, $vineEast);
-				$c->fill($sx - 1, $floorY + 1, $vz, $sx - 1, $floorY + 3, $vz, $vineWest);
+			foreach([2, 10] as $vz){
+				$c->fill(10, $floorY + 1, $vz, 10, $floorY + 3, $vz, $vineEast);
+			}
+			foreach([2, 8] as $vx){
+				$c->fill($vx, $floorY + 1, 1, $vx, $floorY + 3, 1, $vineNorth);
 			}
 		}
 
 		// 2 arrow dispensers matching cubiomes jungle_temple_dispenser offsets (4, 2) and (10, 4)
-		$chest = VanillaBlocks::CHEST();
-		$dispenser = self::block("minecraft:dispenser", self::block("minecraft:barrel", $chest));
-		$c->setTile(4, 1, 2, $dispenser);
-		$c->setTile(10, 1, 4, $dispenser);
+		$chestNorth = VanillaBlocks::CHEST()->setFacing(Facing::NORTH);
+		$dispenserSouth = self::block("minecraft:dispenser", self::block("minecraft:barrel", $chestNorth), ["facing" => "south"]);
+		$dispenserNorth = self::block("minecraft:dispenser", self::block("minecraft:barrel", $chestNorth), ["facing" => "north"]);
+		$c->setTile(4, 1, 2, $dispenserSouth);
+		$c->setTile(10, 1, 4, $dispenserNorth);
 		// 2 treasure chests matching cubiomes jungle_temple offsets (9, 4) and (8, 11)
-		$c->setTile(9, 1, 4, $chest);
-		$c->setTile(8, 1, 11, $chest);
+		$c->setTile(9, 1, 4, $chestNorth);
+		$c->setTile(8, 1, 11, $chestNorth);
 
 		$nativePieces = $native->getStructurePieces("jungle_temple", $x, $z);
 		$chests = $nativePieces !== [] ? $nativePieces[0]["chests"] : [];
