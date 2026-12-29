@@ -16,7 +16,6 @@ use function log;
 use function max;
 use function min;
 use function round;
-use function sin;
 use function sqrt;
 use function str_starts_with;
 use function substr;
@@ -223,27 +222,56 @@ final class PlacedFeature{
 		return 0;
 	}
 
+	/** 2D Simplex noise gradients matching vanilla Minecraft's SimplexNoise. */
+	private const SIMPLEX_GRAD = [
+		[1, 1], [-1, 1], [1, -1], [-1, -1],
+		[1, 0], [-1, 0], [1, 0], [-1, 0],
+		[0, 1], [0, -1], [0, 1], [0, -1],
+	];
+
+	private const SIMPLEX_F2 = 0.3660254037844386; // 0.5 * (sqrt(3) - 1)
+	private const SIMPLEX_G2 = 0.21132486540518713; // (3 - sqrt(3)) / 6
+
 	public static function smoothNoise(float $x, float $z, int $seed) : float{
-		$ix = (int) floor($x);
-		$iz = (int) floor($z);
-		$fx = $x - $ix;
-		$fz = $z - $iz;
-		$u = $fx * $fx * (3.0 - 2.0 * $fx);
-		$v = $fz * $fz * (3.0 - 2.0 * $fz);
+		$s = ($x + $z) * self::SIMPLEX_F2;
+		$i = (int) floor($x + $s);
+		$j = (int) floor($z + $s);
+		$t = ($i + $j) * self::SIMPLEX_G2;
+		$x0 = $x - ($i - $t);
+		$z0 = $z - ($j - $t);
 
-		$a = self::hashFloat($ix, $iz, $seed);
-		$b = self::hashFloat($ix + 1, $iz, $seed);
-		$c = self::hashFloat($ix, $iz + 1, $seed);
-		$d = self::hashFloat($ix + 1, $iz + 1, $seed);
+		if($x0 > $z0){
+			$i1 = 1;
+			$j1 = 0;
+		}else{
+			$i1 = 0;
+			$j1 = 1;
+		}
 
-		$x1 = $a + ($b - $a) * $u;
-		$x2 = $c + ($d - $c) * $u;
-		return $x1 + ($x2 - $x1) * $v;
+		$x1 = $x0 - $i1 + self::SIMPLEX_G2;
+		$z1 = $z0 - $j1 + self::SIMPLEX_G2;
+		$x2 = $x0 - 1.0 + 2.0 * self::SIMPLEX_G2;
+		$z2 = $z0 - 1.0 + 2.0 * self::SIMPLEX_G2;
+
+		$n0 = self::simplexCorner($i, $j, $x0, $z0, $seed);
+		$n1 = self::simplexCorner($i + $i1, $j + $j1, $x1, $z1, $seed);
+		$n2 = self::simplexCorner($i + 1, $j + 1, $x2, $z2, $seed);
+
+		$value = 70.0 * ($n0 + $n1 + $n2);
+		return max(-1.0, min(1.0, $value));
 	}
 
-	private static function hashFloat(int $x, int $z, int $seed) : float{
-		$n = sin($x * 127.1 + $z * 311.7 + ($seed & 0xffff) * 0.13) * 43758.5453123;
-		return ($n - floor($n)) * 2.0 - 1.0;
+	private static function simplexCorner(int $ix, int $iz, float $x, float $z, int $seed) : float{
+		$t = 0.5 - $x * $x - $z * $z;
+		if($t < 0.0){
+			return 0.0;
+		}
+		$h = ($ix * 374761393 + $iz * 668265263 + $seed * 1442695041) & 0x7fffffff;
+		$h = (($h ^ ($h >> 13)) * 1274126177) & 0x7fffffff;
+		$h = ($h ^ ($h >> 16)) % 12;
+		$g = self::SIMPLEX_GRAD[$h];
+		$t *= $t;
+		return $t * $t * ($g[0] * $x + $g[1] * $z);
 	}
 
 	private static function toFloat(mixed $value, float $default) : float{

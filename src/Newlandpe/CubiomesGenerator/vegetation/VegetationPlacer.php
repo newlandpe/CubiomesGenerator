@@ -127,7 +127,20 @@ final class VegetationPlacer{
 				$lx = $rng->nextBoundedInt(16);
 				$lz = $rng->nextBoundedInt(16);
 				if($vf->type === "bamboo"){
-					$this->placeBamboo($chunk, $chunkX, $chunkZ, $lx, $lz, $rng, (float) ($vf->config["podzolChance"] ?? 0.2), $surfaceCache);
+					$stalkSeed = $rng->nextInt() & 0x7fffffff;
+					$wx = $bx + $lx;
+					$wz = $bz + $lz;
+					if($pf->biomeFilter){
+						$groundY = $this->native->getSurfaceHeight($wx, $wz);
+						if($groundY < Dimension::SEA_LEVEL || $groundY >= $this->maxY - 18){
+							continue;
+						}
+						$posBiome = $this->native->getJavaBiomeAt($wx, $groundY, $wz);
+						if(!$wgLib->biomeHasPlacedFeature($posBiome, $pf->id)){
+							continue;
+						}
+					}
+					$this->placeBamboo($chunk, $chunkX, $chunkZ, $lx, $lz, new Random($stalkSeed), (float) ($vf->config["podzolChance"] ?? 0.2), $surfaceCache);
 				}else{
 					$this->placePatch($chunk, $chunkX, $chunkZ, $lx, $lz, $rng, $vf->config, $surfaceCache);
 				}

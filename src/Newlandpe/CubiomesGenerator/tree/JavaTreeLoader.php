@@ -145,6 +145,24 @@ final class JavaTreeLoader{
 			}
 		}
 
+		$minLowerRadius = 0;
+		$minUpperRadius = 1;
+		$minSize = $config["minimum_size"] ?? null;
+		if(is_array($minSize) && isset($minSize["type"]) && is_string($minSize["type"])){
+			$msType = self::stripNamespace($minSize["type"]);
+			if($msType === "two_layers_feature_size"){
+				$minLowerRadius = max(0, (int) ($minSize["lower_size"] ?? 0));
+				$minUpperRadius = max($minLowerRadius, (int) ($minSize["upper_size"] ?? 1));
+			}elseif($msType === "three_layers_feature_size"){
+				$minLowerRadius = max(0, (int) ($minSize["lower_size"] ?? 0));
+				$minUpperRadius = max(
+					$minLowerRadius,
+					(int) ($minSize["middle_size"] ?? 0),
+					(int) ($minSize["upper_size"] ?? 1)
+				);
+			}
+		}
+
 		$cleanId = self::stripNamespace($id);
 		/** @var array<string, mixed> $trunkPlacer */
 		/** @var array<string, mixed> $foliagePlacer */
@@ -164,7 +182,9 @@ final class JavaTreeLoader{
 			$muddyRootState,
 			$aboveRootState,
 			$decorators,
-			$rootType !== null || $cleanId === "swamp_oak"
+			$rootType !== null || $cleanId === "swamp_oak",
+			$minLowerRadius,
+			$minUpperRadius
 		);
 	}
 

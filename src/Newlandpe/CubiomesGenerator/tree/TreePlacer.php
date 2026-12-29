@@ -8,6 +8,7 @@ use Cubiomes\WorldGenerator;
 use Newlandpe\CubiomesGenerator\generator\Dimension;
 use Newlandpe\CubiomesGenerator\structure\StructurePlanner;
 use Newlandpe\CubiomesGenerator\structure\placement\PlacedPiece;
+use Newlandpe\CubiomesGenerator\vegetation\VegetationLibrary;
 use Newlandpe\CubiomesGenerator\worldgen\FeatureSelector;
 use Newlandpe\CubiomesGenerator\worldgen\PlacedFeature;
 use Newlandpe\CubiomesGenerator\worldgen\WorldgenFeatureLibrary;
@@ -71,6 +72,9 @@ final class TreePlacer{
 
 	/** @var array<string, list<array{wx: int, groundY: int, wz: int, feature: string, seed: int}>> */
 	private array $chunkCache = [];
+
+	/** @var array<string, array<string, true>> */
+	private array $bambooCache = [];
 
 	public function __construct(
 		private readonly WorldGenerator $native,
@@ -141,9 +145,16 @@ final class TreePlacer{
 		$centerH = $this->native->getSurfaceHeight($bx + 8, $bz + 8);
 		$chunkBiome = $this->native->getJavaBiomeAt($bx + 8, max($this->minY, min($this->maxY, $centerH)), $bz + 8);
 
-		/** @var list<array{PlacedFeature, FeatureSelector}> $treeFeatures */
+		$vegLib = VegetationLibrary::get();
+		/** @var list<PlacedFeature> $priorBamboo */
+		$priorBamboo = [];
+		/** @var list<array{PlacedFeature, FeatureSelector, list<PlacedFeature>}> $treeFeatures */
 		$treeFeatures = [];
 		foreach($wgLib->biomeVegetalFeatures($chunkBiome) as $pf){
+			if($vegLib !== null && $vegLib->feature($pf->feature)?->type === "bamboo"){
+				$priorBamboo[] = $pf;
+				continue;
+			}
 			$selector = $wgLib->selector($pf->feature);
 			if($selector === null){
 				continue;
@@ -156,7 +167,7 @@ final class TreePlacer{
 				}
 			}
 			if($hasTree){
-				$treeFeatures[] = [$pf, $selector];
+				$treeFeatures[] = [$pf, $selector, $priorBamboo];
 			}
 		}
 
@@ -167,12 +178,12 @@ final class TreePlacer{
 		$structs = $this->native->getStructuresForChunk($tcx, $tcz);
 		$pieces = $planner !== null ? $this->surfacePieces($structs, $planner) : null;
 
-		/** @var list<array{int, int, int}> $placedOrigins */
+		/** @var list<array{int, int, int, bool}> $placedOrigins [ox, oz, width, isBush] */
 		$placedOrigins = [];
 		/** @var list<array{wx: int, groundY: int, wz: int, feature: string, seed: int}> $result */
 		$result = [];
 
-		foreach($treeFeatures as [$pf, $selector]){
+		foreach($treeFeatures as [$pf, $selector, $bambooBefore]){
 			$rng = self::rng($this->seed, "java_tree_pf:{$pf->id}:$tcx:$tcz");
 			$count = $pf->evaluateCount($rng, $bx, $bz);
 			for($i = 0; $i < $count; ++$i){
@@ -200,11 +211,73 @@ final class TreePlacer{
 				$isDouble = $feat->trunkType === "giant_trunk_placer"
 					|| $feat->trunkType === "mega_jungle_trunk_placer"
 					|| $feat->trunkType === "dark_oak_trunk_placer";
-				$spacing = $isDouble ? 3 : ($feat->foliageType === "bush_foliage_placer" ? 1 : 2);
+				$width = $isDouble ? 2 : 1;
+				$isBush = $feat->foliageType === "bush_foliage_placer";
+				$rLower = $feat->minLowerRadius;
+				$rUpper = $feat->minUpperRadius;
+
+				if($isDouble){
+					$badFootprint = false;
+					for($dx = 0; $dx < 2 && !$badFootprint; ++$dx){
+						for($dz = 0; $dz < 2; ++$dz){
+							if($dx === 0 && $dz === 0){
+								continue;
+							}
+							$fh = $this->native->getSurfaceHeight($wx + $dx, $wz + $dz);
+							if($fh < $minGround || abs($fh - $groundY) > 1){
+								$badFootprint = true;
+								break;
+							}
+						}
+					}
+					if($badFootprint){
+						continue;
+					}
+				}
+
+				if($rUpper > 0){
+					$blockedTerrain = false;
+					$minCheckX = $wx - $rUpper;
+					$maxCheckX = $wx + $width - 1 + $rUpper;
+					$minCheckZ = $wz - $rUpper;
+					$maxCheckZ = $wz + $width - 1 + $rUpper;
+					for($cx = $minCheckX; $cx <= $maxCheckX && !$blockedTerrain; ++$cx){
+						for($cz = $minCheckZ; $cz <= $maxCheckZ; ++$cz){
+							if($cx >= $wx && $cx < $wx + $width && $cz >= $wz && $cz < $wz + $width){
+								continue;
+							}
+							if($this->native->getSurfaceHeight($cx, $cz) > $groundY + 2){
+								$blockedTerrain = true;
+								break;
+							}
+						}
+					}
+					if($blockedTerrain){
+						continue;
+					}
+				}
+
+				if($bambooBefore !== [] && $this->isBlockedByBamboo($wx, $wz, $width, $rUpper, $bambooBefore, $wgLib)){
+					continue;
+				}
+
 				$tooClose = false;
-				foreach($placedOrigins as [$ox, $oz, $os]){
-					$need = max($spacing, $os);
-					if(abs($wx - $ox) < $need && abs($wz - $oz) < $need){
+				$newMinX = $wx;
+				$newMaxX = $wx + $width - 1;
+				$newMinZ = $wz;
+				$newMaxZ = $wz + $width - 1;
+				foreach($placedOrigins as [$ox, $oz, $ow, $oIsBush]){
+					$oMaxX = $ox + $ow - 1;
+					$oMaxZ = $oz + $ow - 1;
+					if($isBush){
+						if($newMinX <= $oMaxX && $newMaxX >= $ox && $newMinZ <= $oMaxZ && $newMaxZ >= $oz){
+							$tooClose = true;
+							break;
+						}
+						continue;
+					}
+					$r = $oIsBush ? $rLower : $rUpper;
+					if(($newMinX - $r) <= $oMaxX && ($newMaxX + $r) >= $ox && ($newMinZ - $r) <= $oMaxZ && ($newMaxZ + $r) >= $oz){
 						$tooClose = true;
 						break;
 					}
@@ -215,7 +288,7 @@ final class TreePlacer{
 				if($pieces !== null ? $this->isBlockedByPieces($pieces, $wx, $groundY, $wz) : $this->isBlockedByStructure($structs, $wx, $wz)){
 					continue;
 				}
-				$placedOrigins[] = [$wx, $wz, $spacing];
+				$placedOrigins[] = [$wx, $wz, $width, $isBush];
 				$result[] = [
 					"wx" => $wx,
 					"groundY" => $groundY,
@@ -296,6 +369,72 @@ final class TreePlacer{
 			}
 		}
 		return false;
+	}
+
+	/** @param list<PlacedFeature> $bambooPfs */
+	private function isBlockedByBamboo(int $wx, int $wz, int $width, int $radius, array $bambooPfs, WorldgenFeatureLibrary $wgLib) : bool{
+		$minX = $wx - $radius;
+		$maxX = $wx + $width - 1 + $radius;
+		$minZ = $wz - $radius;
+		$maxZ = $wz + $width - 1 + $radius;
+		foreach($bambooPfs as $bpf){
+			for($cx = $minX >> 4; $cx <= $maxX >> 4; ++$cx){
+				for($cz = $minZ >> 4; $cz <= $maxZ >> 4; ++$cz){
+					$cols = $this->planChunkBamboo($cx, $cz, $wgLib, $bpf);
+					if($cols === []){
+						continue;
+					}
+					$x0 = max($minX, $cx << 4);
+					$x1 = min($maxX, ($cx << 4) + 15);
+					$z0 = max($minZ, $cz << 4);
+					$z1 = min($maxZ, ($cz << 4) + 15);
+					for($x = $x0; $x <= $x1; ++$x){
+						for($z = $z0; $z <= $z1; ++$z){
+							if(isset($cols["$x:$z"])){
+								return true;
+							}
+						}
+					}
+				}
+			}
+		}
+		return false;
+	}
+
+	/** @return array<string, true> */
+	private function planChunkBamboo(int $cx, int $cz, WorldgenFeatureLibrary $wgLib, PlacedFeature $bambooPf) : array{
+		$key = "{$bambooPf->id}:$cx:$cz";
+		if(isset($this->bambooCache[$key])){
+			return $this->bambooCache[$key];
+		}
+		$bx = $cx << 4;
+		$bz = $cz << 4;
+		$rng = self::rng($this->seed, "java_veg_pf:{$bambooPf->id}:$cx:$cz");
+		$count = $bambooPf->evaluateCount($rng, $bx, $bz);
+		$cols = [];
+		for($i = 0; $i < $count; ++$i){
+			$lx = $rng->nextBoundedInt(16);
+			$lz = $rng->nextBoundedInt(16);
+			$rng->nextInt();
+			$wx = $bx + $lx;
+			$wz = $bz + $lz;
+			$groundY = $this->native->getSurfaceHeight($wx, $wz);
+			if($groundY < Dimension::SEA_LEVEL || $groundY >= $this->maxY - 18){
+				continue;
+			}
+			if($bambooPf->biomeFilter){
+				$posBiome = $this->native->getJavaBiomeAt($wx, $groundY, $wz);
+				if(!$wgLib->biomeHasPlacedFeature($posBiome, $bambooPf->id)){
+					continue;
+				}
+			}
+			$cols["$wx:$wz"] = true;
+		}
+		if(count($this->bambooCache) >= self::CACHE_SIZE){
+			unset($this->bambooCache[array_key_first($this->bambooCache)]);
+		}
+		$this->bambooCache[$key] = $cols;
+		return $cols;
 	}
 
 	private static function rng(int $seed, string $salt) : Random{

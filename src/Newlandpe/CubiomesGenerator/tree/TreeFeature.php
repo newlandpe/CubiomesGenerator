@@ -34,6 +34,8 @@ final readonly class TreeFeature{
 		public ?int $muddyRootState,
 		public ?int $aboveRootState,
 		public array $decorators,
-		public bool $allowSubmerged
+		public bool $allowSubmerged,
+		public int $minLowerRadius = 0,
+		public int $minUpperRadius = 1
 	){}
 }
