@@ -179,6 +179,9 @@ final class BlockStateApplier{
 				//Java has a longer growth range for a few plants
 			}
 		}
+		if(isset($p["flower_amount"]) && method_exists($block, "setCount")){
+			$block->setCount(max(1, min(4, (int) $p["flower_amount"])));
+		}
 		if(($p["persistent"] ?? "") === "true" && method_exists($block, "setNoDecay")){
 			$block->setNoDecay(true);
 		}
