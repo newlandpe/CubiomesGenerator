@@ -9,6 +9,7 @@ use Newlandpe\CubiomesGenerator\generator\GeneratorRegistry;
 use Newlandpe\CubiomesGenerator\generator\GeneratorType;
 use Newlandpe\CubiomesGenerator\generator\SpawnLocator;
 use Newlandpe\CubiomesGenerator\listener\ChunkTileListener;
+use Newlandpe\CubiomesGenerator\listener\LocateCommandPacketListener;
 use Newlandpe\CubiomesGenerator\structure\template\SetDirectoryTask;
 use Newlandpe\CubiomesGenerator\structure\template\StructureLibrary;
 use Newlandpe\CubiomesGenerator\tree\TreeLibrary;
@@ -85,6 +86,7 @@ final class Main extends PluginBase{
 			});
 		}
 		$this->getServer()->getPluginManager()->registerEvents(new ChunkTileListener($this->generators), $this);
+		$this->getServer()->getPluginManager()->registerEvents(new LocateCommandPacketListener(), $this);
 	}
 
 	public function isSlimeChunk(World $world, int $chunkX, int $chunkZ) : bool{
