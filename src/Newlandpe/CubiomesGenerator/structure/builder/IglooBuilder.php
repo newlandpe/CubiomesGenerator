@@ -7,6 +7,9 @@ namespace Newlandpe\CubiomesGenerator\structure\builder;
 use Newlandpe\CubiomesGenerator\structure\StructureRequest;
 use Newlandpe\CubiomesGenerator\structure\placement\PlacedPiece;
 use Newlandpe\CubiomesGenerator\structure\template\StructureTemplate;
+use pocketmine\block\RuntimeBlockStateRegistry;
+use pocketmine\block\Trapdoor;
+use pocketmine\block\VanillaBlocks;
 use pocketmine\utils\Random;
 use function max;
 
@@ -22,6 +25,8 @@ final class IglooBuilder extends TemplateStructureBuilder{
 		$template = $this->template($basement ? "igloo/igloo_top_trapdoor" : "igloo/igloo_top_no_trapdoor");
 		if($basement && $template !== null){
 			$template = $this->iglooWithBasement($template, $segments);
+		}elseif($template !== null){
+			$template = self::stripTrapdoors($template);
 		}
 		if($template === null){
 			return [];
@@ -42,6 +47,34 @@ final class IglooBuilder extends TemplateStructureBuilder{
 		}
 		$chestLoot = $basement ? $this->collectChests("igloo", $x, $z) : [];
 		return $this->single($random, $template, $x, $z, $sink, PlacedPiece::CLEAR, false, $rotation, $chestLoot);
+	}
+
+	/** Replaces trapdoors with snow blocks for Java's unified igloo/top.nbt without a basement. */
+	private static function stripTrapdoors(StructureTemplate $template) : StructureTemplate{
+		$registry = RuntimeBlockStateRegistry::getInstance();
+		$snow = VanillaBlocks::SNOW()->getStateId();
+		$blocks = $template->blocks;
+		$changed = false;
+		foreach($blocks as $index => $id){
+			if($registry->fromStateId($id) instanceof Trapdoor){
+				$blocks[$index] = $snow;
+				$changed = true;
+			}
+		}
+		if(!$changed){
+			return $template;
+		}
+		return new StructureTemplate(
+			$template->sizeX,
+			$template->sizeY,
+			$template->sizeZ,
+			$blocks,
+			$template->tileBlocks,
+			$template->jigsaws,
+			$template->markers,
+			$template->tileItems,
+			$template->lootTables
+		);
 	}
 
 	/** Stacks laboratory, ladder shaft and hut so that ladders meet the trapdoor. */
