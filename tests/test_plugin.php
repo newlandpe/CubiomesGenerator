@@ -740,6 +740,104 @@ if($cfDir !== null){
 		check($jFwd === $jRev, "Java datapack jungle trees do not depend on chunk order");
 		check($jMega > 0, "Java datapack jungle generates 2x2 mega jungle logs ($jMega found, terrain-only had $cMega)");
 	}
+
+	// Isolation connectivity: no ungrounded logs or detached leaves (Wood-only BFS) across 11 tree types
+	$connTypes = ["fancy_oak", "mangrove", "tall_mangrove", "oak", "birch", "dark_oak", "spruce", "pine", "mega_jungle_tree", "cherry", "acacia"];
+	$connGrassId = VanillaBlocks::GRASS()->getStateId();
+	$connRootsId = VanillaBlocks::MANGROVE_ROOTS()->getStateId();
+	$connMuddyId = VanillaBlocks::MUDDY_MANGROVE_ROOTS()->getStateId();
+	$connBad = [];
+	foreach($connTypes as $cType){
+		if(!isset($parsedByName[$cType])){
+			continue;
+		}
+		$cFeat = $parsedByName[$cType];
+		for($t = 0; $t < 10; ++$t){
+			$cw = new pocketmine\world\SimpleChunkManager(-64, 320);
+			for($cx = -1; $cx <= 1; ++$cx){
+				for($cz = -1; $cz <= 1; ++$cz){
+					$cc = $makeEmptyChunk();
+					for($lx = 0; $lx < 16; ++$lx){
+						for($lz = 0; $lz < 16; ++$lz){
+							$cc->setBlockStateId($lx, 64, $lz, $connGrassId);
+						}
+					}
+					$cw->setChunk($cx, $cz, $cc);
+					$treeGen->generate($cFeat, new pocketmine\utils\Random(1000 + $t * 7919), $cc, $cx, $cz, 8, 64, 8, -64, 319);
+				}
+			}
+			$logs = $leaves = $supports = [];
+			for($x = -12; $x <= 28; ++$x){
+				for($z = -12; $z <= 28; ++$z){
+					for($y = 63; $y <= 120; ++$y){
+						$blk = $cw->getBlockAt($x, $y, $z);
+						$sid = $blk->getStateId();
+						if($blk instanceof pocketmine\block\Wood){
+							$logs["$x:$y:$z"] = [$x, $y, $z];
+							$supports["$x:$y:$z"] = [$x, $y, $z];
+						}elseif($sid === $connRootsId || $sid === $connMuddyId){
+							$supports["$x:$y:$z"] = [$x, $y, $z];
+						}elseif($blk instanceof pocketmine\block\Leaves){
+							$leaves["$x:$y:$z"] = [$x, $y, $z];
+						}
+					}
+				}
+			}
+			$grounded = [];
+			$gq = [];
+			foreach($supports as $k => [$x, $y, $z]){
+				if($y <= 65){
+					$grounded[$k] = true;
+					$gq[] = [$x, $y, $z];
+				}
+			}
+			$head = 0;
+			while($head < count($gq)){
+				[$x, $y, $z] = $gq[$head++];
+				for($dx = -1; $dx <= 1; ++$dx){
+					for($dy = -1; $dy <= 1; ++$dy){
+						for($dz = -1; $dz <= 1; ++$dz){
+							if($dx === 0 && $dy === 0 && $dz === 0) continue;
+							$nk = ($x + $dx) . ":" . ($y + $dy) . ":" . ($z + $dz);
+							if(isset($supports[$nk]) && !isset($grounded[$nk])){
+								$grounded[$nk] = true;
+								$gq[] = [$x + $dx, $y + $dy, $z + $dz];
+							}
+						}
+					}
+				}
+			}
+			$ungrounded = count($logs) - count(array_intersect_key($logs, $grounded));
+			$leafOk = [];
+			$lq = [];
+			foreach($leaves as $k => [$x, $y, $z]){
+				foreach([[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1]] as [$dx, $dy, $dz]){
+					if(isset($logs[($x + $dx) . ":" . ($y + $dy) . ":" . ($z + $dz)])){
+						$leafOk[$k] = true;
+						$lq[] = [$x, $y, $z];
+						break;
+					}
+				}
+			}
+			$head = 0;
+			while($head < count($lq)){
+				[$x, $y, $z] = $lq[$head++];
+				foreach([[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1]] as [$dx, $dy, $dz]){
+					$nk = ($x + $dx) . ":" . ($y + $dy) . ":" . ($z + $dz);
+					if(isset($leaves[$nk]) && !isset($leafOk[$nk])){
+						$leafOk[$nk] = true;
+						$lq[] = [$x + $dx, $y + $dy, $z + $dz];
+					}
+				}
+			}
+			$unconn = count($leaves) - count($leafOk);
+			if($ungrounded > 0 || $unconn > 0){
+				$connBad[] = "$cType#$t(logs=$ungrounded,leaves=$unconn)";
+				break;
+			}
+		}
+	}
+	check($connBad === [], "all 11 Java tree types have grounded trunks and connected leaves" . ($connBad !== [] ? " (" . implode(",", $connBad) . ")" : ""));
 }
 
 echo "-- Java datapack vegetation\n";
@@ -837,10 +935,47 @@ if($cfDir !== null){
 	$bjBamboo = $bj["counts"]["Bamboo"] ?? 0;
 	check($bjBamboo > 0, "bamboo_jungle generates Bamboo ($bjBamboo)");
 
-	// Dark forest / mushroom_fields: huge mushroom blocks
+	// Dark forest / mushroom_fields: huge mushroom blocks + mushrooms must not overwrite tree trunks
 	$df = $scanBiome("dark_forest", 2);
 	$hugeMush = ($df["counts"]["Red Mushroom Block"] ?? 0) + ($df["counts"]["Brown Mushroom Block"] ?? 0) + ($df["counts"]["Mushroom Stem"] ?? 0);
 	check($hugeMush > 0, "dark_forest generates huge mushrooms ($hugeMush blocks)");
+
+	$dfLoc = \Newlandpe\CubiomesGenerator\locate\BiomeLocator::locate($vegNative, \Cubiomes\DIM_OVERWORLD, "dark_forest", 0, 0);
+	if($dfLoc !== null){
+		$dfcx = $dfLoc->x >> 4;
+		$dfcz = $dfLoc->z >> 4;
+		$runDf = static function(bool $withVeg) use ($cfDir, $dfcx, $dfcz) : pocketmine\world\SimpleChunkManager{
+			TreeLibrary::setDirectory($cfDir);
+			VegetationLibrary::setDirectory($withVeg ? $cfDir : null);
+			$g = new CubiomesWorldGenerator(913997947, "");
+			$w = new pocketmine\world\SimpleChunkManager(-64, 320);
+			for($dx = -1; $dx <= 1; ++$dx){
+				for($dz = -1; $dz <= 1; ++$dz){
+					$g->generateChunk($w, $dfcx + $dx, $dfcz + $dz);
+					$g->populateChunk($w, $dfcx + $dx, $dfcz + $dz);
+				}
+			}
+			return $w;
+		};
+		$dfTreesOnly = $runDf(false);
+		$dfWithVeg = $runDf(true);
+		$woodTotal = $woodOverwritten = 0;
+		for($x = ($dfcx - 1) << 4; $x <= (($dfcx + 1) << 4) + 15; ++$x){
+			for($z = ($dfcz - 1) << 4; $z <= (($dfcz + 1) << 4) + 15; ++$z){
+				for($y = 60; $y <= 140; ++$y){
+					if($dfTreesOnly->getBlockAt($x, $y, $z) instanceof pocketmine\block\Wood){
+						++$woodTotal;
+						if(!($dfWithVeg->getBlockAt($x, $y, $z) instanceof pocketmine\block\Wood)){
+							++$woodOverwritten;
+						}
+					}
+				}
+			}
+		}
+		TreeLibrary::setDirectory(null);
+		VegetationLibrary::setDirectory($cfDir);
+		check($woodTotal > 0 && $woodOverwritten === 0, "dark_forest huge mushrooms do not overwrite tree trunks ($woodOverwritten/$woodTotal overwritten)");
+	}
 
 	// Desert: Cactus & Dead Bush
 	$ds = $scanBiome("desert", 2);
@@ -2352,5 +2487,106 @@ for($x = -5; $x <= 5; ++$x){
 	}
 }
 check(populate($coords) === populate(array_reverse($coords)), "a mansion is identical whatever order its chunks are populated in");
+
+if($cfDir !== null){
+	echo "-- Tree clearance around surface structures\n";
+	TreeLibrary::setDirectory($cfDir);
+	VegetationLibrary::setDirectory($cfDir);
+	$scGen = new CubiomesWorldGenerator(913997947, "");
+	$scanFloatingLeaves = static function(int $cx0, int $cz0, int $r) use ($scGen) : int{
+		$w = new pocketmine\world\SimpleChunkManager(-64, 320);
+		for($cx = $cx0 - $r; $cx <= $cx0 + $r; ++$cx){
+			for($cz = $cz0 - $r; $cz <= $cz0 + $r; ++$cz){
+				$scGen->generateChunk($w, $cx, $cz);
+			}
+		}
+		for($cx = $cx0 - $r; $cx <= $cx0 + $r; ++$cx){
+			for($cz = $cz0 - $r; $cz <= $cz0 + $r; ++$cz){
+				$scGen->populateChunk($w, $cx, $cz);
+			}
+		}
+		$minX = ($cx0 - $r + 1) << 4;
+		$maxX = (($cx0 + $r - 1) << 4) + 15;
+		$minZ = ($cz0 - $r + 1) << 4;
+		$maxZ = (($cz0 + $r - 1) << 4) + 15;
+		$bMinX = ($cx0 - $r) << 4;
+		$bMaxX = (($cx0 + $r) << 4) + 15;
+		$bMinZ = ($cz0 - $r) << 4;
+		$bMaxZ = (($cz0 + $r) << 4) + 15;
+		$visited = [];
+		$floating = 0;
+		for($x = $minX; $x <= $maxX; ++$x){
+			for($z = $minZ; $z <= $maxZ; ++$z){
+				for($y = 55; $y <= 200; ++$y){
+					$k = "$x:$y:$z";
+					if(isset($visited[$k]) || !($w->getBlockAt($x, $y, $z) instanceof pocketmine\block\Leaves)){
+						continue;
+					}
+					$q = [[$x, $y, $z]];
+					$visited[$k] = true;
+					$head = 0;
+					$hasLog = $border = false;
+					while($head < count($q)){
+						[$px, $py, $pz] = $q[$head++];
+						if($px <= $bMinX || $px >= $bMaxX || $pz <= $bMinZ || $pz >= $bMaxZ){
+							$border = true;
+						}
+						foreach([[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1]] as [$dx, $dy, $dz]){
+							$nx = $px + $dx;
+							$ny = $py + $dy;
+							$nz = $pz + $dz;
+							if($nx < $bMinX || $nx > $bMaxX || $nz < $bMinZ || $nz > $bMaxZ || $ny < 50 || $ny > 220){
+								continue;
+							}
+							$nb = $w->getBlockAt($nx, $ny, $nz);
+							if($nb instanceof pocketmine\block\Wood){
+								$hasLog = true;
+							}elseif($nb instanceof pocketmine\block\Leaves && !isset($visited["$nx:$ny:$nz"])){
+								$visited["$nx:$ny:$nz"] = true;
+								$q[] = [$nx, $ny, $nz];
+							}
+						}
+					}
+					if(!$hasLog && !$border && count($q) >= 4){
+						++$floating;
+					}
+				}
+			}
+		}
+		return $floating;
+	};
+	$opFloat = $scanFloatingLeaves(-944 >> 4, -432 >> 4, 3);
+	check($opFloat === 0, "pillager_outpost (-944,-432) has 0 floating leaf clusters ($opFloat)");
+	$mnFloat = $scanFloatingLeaves(416 >> 4, 6832 >> 4, 5);
+	check($mnFloat === 0, "mansion (416,6832) has 0 floating leaf clusters ($mnFloat)");
+
+	$runPair = static function(array $pair) use ($scGen) : array{
+		$w = new pocketmine\world\SimpleChunkManager(-64, 320);
+		foreach($pair as [$cx, $cz]){
+			$scGen->generateChunk($w, $cx, $cz);
+			$scGen->populateChunk($w, $cx, $cz);
+		}
+		$out = [];
+		foreach($pair as [$cx, $cz]){
+			$c = $w->getChunk($cx, $cz);
+			$buf = "";
+			for($x = 0; $x < 16; ++$x){
+				for($z = 0; $z < 16; ++$z){
+					for($y = 60; $y <= 180; ++$y){
+						$buf .= $c->getBlockStateId($x, $y, $z) . ",";
+					}
+				}
+			}
+			$out["$cx:$cz"] = hash("xxh64", $buf);
+		}
+		ksort($out);
+		return $out;
+	};
+	$pair = [[-58, -26], [-57, -26]];
+	check($runPair($pair) === $runPair(array_reverse($pair)), "pillager_outpost clearance border chunks are order-independent");
+
+	TreeLibrary::setDirectory(null);
+	VegetationLibrary::setDirectory(null);
+}
 
 finish();
