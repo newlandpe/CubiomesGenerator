@@ -262,6 +262,21 @@ final class TemplateLoader{
 				}
 			}
 		}
-		return new StructureTemplate($sx, $sy, $sz, $blocks, $tiles, $jigsaws, $markers, $tileItems, $lootTables);
+		$resident = null;
+		foreach($root->getListTag("entities") ?? [] as $entity){
+			$nbt = $entity instanceof CompoundTag ? $entity->getCompoundTag("nbt") : null;
+			$id = $nbt?->getString("id", "");
+			if($nbt !== null && ($id === "minecraft:villager" || $id === "minecraft:zombie_villager")){
+				$data = $nbt->getCompoundTag("VillagerData");
+				$resident = [
+					str_replace("minecraft:", "", $data?->getString("type", "plains") ?? "plains"),
+					str_replace("minecraft:", "", $data?->getString("profession", "none") ?? "none"),
+					$nbt->getInt("Age", 0),
+					$id === "minecraft:zombie_villager"
+				];
+				break;
+			}
+		}
+		return new StructureTemplate($sx, $sy, $sz, $blocks, $tiles, $jigsaws, $markers, $tileItems, $lootTables, $resident);
 	}
 }

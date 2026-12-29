@@ -10,6 +10,7 @@ use pocketmine\block\utils\CopperMaterial;
 use pocketmine\block\utils\CopperOxidation;
 use pocketmine\block\utils\DirtType;
 use pocketmine\block\utils\DyeColor;
+use pocketmine\item\StringToItemParser;
 use function constant;
 use function defined;
 use function method_exists;
@@ -56,6 +57,9 @@ final class JavaBlockFactory{
 			return VanillaBlocks::AIR();
 		}
 		switch($name){
+			case "composter":
+			case "grindstone":
+				return self::vanilla($name) ?? StringToItemParser::getInstance()->parse($name)?->getBlock();
 			case "coarse_dirt":
 				return VanillaBlocks::DIRT()->setDirtType(DirtType::COARSE);
 			case "damaged_anvil":

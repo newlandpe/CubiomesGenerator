@@ -2477,6 +2477,27 @@ for($x = -3; $x <= 3; ++$x){
 		$coords[] = [($village["x"] >> 4) + $x, ($village["z"] >> 4) + $z];
 	}
 }
+if($library->datapack()?->templatePool("village/plains/villagers") !== null){
+	$query = Newlandpe\CubiomesGenerator\structure\placement\VillageResidentQuery::class;
+	$residents = [];
+	foreach($coords as [$cx, $cz]){
+		$pieces = $generator->structurePieces($cx, $cz);
+		$slots = iterator_to_array($query::inChunk(12345, $cx, $cz, $pieces, $library));
+		$repeat = iterator_to_array($query::inChunk(12345, $cx, $cz, [...$pieces, ...$pieces], $library));
+		check($slots === $repeat, "stable unique resident markers for $cx $cz");
+		foreach($slots as [$x, $y, $z, $style, $profession, $age, $zombie]){
+			check(($x >> 4) === $cx && ($z >> 4) === $cz && !isset($residents["$x:$y:$z"]), "resident owned by one chunk");
+			$residents["$x:$y:$z"] = true;
+		}
+	}
+	check(count($residents) > 0, "planned village contains " . count($residents) . " residents");
+	foreach(["plains", "desert", "savanna", "taiga", "snowy"] as $style){
+		$baby = $library->template("village/$style/villagers/baby")?->resident;
+		check($baby !== null && $baby[0] === ($style === "snowy" ? "snow" : $style) && $baby[2] < 0 && !$baby[3], "$style baby metadata");
+		$zombie = $library->template("village/$style/zombie/villagers/nitwit")?->resident;
+		check($zombie !== null && $zombie[1] === "nitwit" && $zombie[3], "$style abandoned village metadata");
+	}
+}
 $forward = populate($coords);
 foreach($features as $type => $s){
 	$around = [];

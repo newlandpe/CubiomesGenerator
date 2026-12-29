@@ -22,6 +22,7 @@ final class StructureTemplate{
 	private array $mirrors = [];
 
 	/**
+	 * @param array{string, string, int, bool}|null $resident biome, profession, age and zombie state of a villager pool template
 	 * @param array<int, int>              $blocks     index() => block state ID
 	 * @param array<int, Block>            $tileBlocks index() => block which needs a tile entity
 	 * @param list<Jigsaw>                 $jigsaws
@@ -38,7 +39,8 @@ final class StructureTemplate{
 		public readonly array $jigsaws = [],
 		public readonly array $markers = [],
 		public readonly array $tileItems = [],
-		public readonly array $lootTables = []
+		public readonly array $lootTables = [],
+		public readonly ?array $resident = null
 	){}
 
 	public function index(int $x, int $y, int $z) : int{
@@ -93,7 +95,7 @@ final class StructureTemplate{
 		foreach($this->lootTables as $index => $table){
 			$lootTables[$newIndex($index)] = $table;
 		}
-		return new self($sizeX, $this->sizeY, $sizeZ, $blocks, $tiles, $jigsaws, array_map($newIndex, $this->markers), $tileItems, $lootTables);
+		return new self($sizeX, $this->sizeY, $sizeZ, $blocks, $tiles, $jigsaws, array_map($newIndex, $this->markers), $tileItems, $lootTables, $this->resident);
 	}
 
 	/** This template reflected: west to east if $flipX, else north to south. */
@@ -123,7 +125,7 @@ final class StructureTemplate{
 		foreach($this->lootTables as $index => $table){
 			$lootTables[$newIndex($index)] = $table;
 		}
-		return new self($this->sizeX, $this->sizeY, $this->sizeZ, $blocks, $tiles, [], [], $tileItems, $lootTables);
+		return new self($this->sizeX, $this->sizeY, $this->sizeZ, $blocks, $tiles, [], [], $tileItems, $lootTables, $this->resident);
 	}
 
 	/** Overlays only non-air blocks (and their tiles) from $overlay onto this template. */
@@ -167,7 +169,7 @@ final class StructureTemplate{
 			}
 		}
 
-		return new self($sx, $sy, $sz, $blocks, $tiles, $this->jigsaws, $this->markers, $tileItems, $lootTables);
+		return new self($sx, $sy, $sz, $blocks, $tiles, $this->jigsaws, $this->markers, $tileItems, $lootTables, $this->resident);
 	}
 
 	/** Whether this template contains no solid blocks (pure air anchor plates). */

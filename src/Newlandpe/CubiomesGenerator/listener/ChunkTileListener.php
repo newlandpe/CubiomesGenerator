@@ -4,18 +4,22 @@ declare(strict_types=1);
 
 namespace Newlandpe\CubiomesGenerator\listener;
 
+use Newlandpe\CubiomesGenerator\event\VillageResidentEvent;
 use Newlandpe\CubiomesGenerator\generator\Dimension;
 use Newlandpe\CubiomesGenerator\generator\GeneratorRegistry;
 use Newlandpe\CubiomesGenerator\loot\LootPopulator;
 use Newlandpe\CubiomesGenerator\structure\placement\PlacedPiece;
 use Newlandpe\CubiomesGenerator\structure\placement\StructureConnector;
 use Newlandpe\CubiomesGenerator\structure\placement\TileQuery;
+use Newlandpe\CubiomesGenerator\structure\placement\VillageResidentQuery;
+use Newlandpe\CubiomesGenerator\structure\template\StructureLibrary;
 use pocketmine\block\tile\Barrel;
 use pocketmine\block\tile\Chest;
 use pocketmine\block\tile\Container;
 use pocketmine\event\Listener;
 use pocketmine\event\world\ChunkPopulateEvent;
 use pocketmine\event\world\WorldUnloadEvent;
+use pocketmine\world\Position;
 use pocketmine\world\World;
 use function crc32;
 
@@ -52,6 +56,14 @@ final class ChunkTileListener implements Listener{
 		}
 		if($pieces !== []){
 			StructureConnector::connectChunk($world, $x, $z, $pieces, $minY, $maxY);
+			if(VillageResidentEvent::hasHandlers() && ($library = StructureLibrary::get()) !== null){
+				foreach(VillageResidentQuery::inChunk($world->getSeed(), $x, $z, $pieces, $library) as [$rx, $ry, $rz, $biome, $profession, $age, $zombie]){
+					if($ry > $minY && $ry + 1 < $maxY){
+						$pos = new Position($rx + 0.5, $ry, $rz + 0.5, $world);
+						(new VillageResidentEvent($pos, $biome, $profession, $age, $zombie))->call();
+					}
+				}
+			}
 		}
 	}
 
