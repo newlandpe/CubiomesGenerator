@@ -1186,6 +1186,148 @@ try{
 		}
 	}
 	check($aliasesOk, "StructureLibrary resolves all 6 Java/BDS path aliases");
+
+	// 1. JavaDatapack::processorFor() normal vs zombie vs unknown
+	@mkdir("$dpBase/worldgen/template_pool/village/plains", 0777, true);
+	file_put_contents("$dpBase/worldgen/template_pool/village/plains/town_centers.json", json_encode([
+		"fallback" => "minecraft:empty",
+		"elements" => [
+			["weight" => 50, "element" => [
+				"element_type" => "minecraft:legacy_single_pool_element",
+				"location" => "minecraft:village/plains/town_centers/plains_fountain_01",
+				"processors" => "minecraft:mossify_20_percent",
+				"projection" => "rigid",
+			]],
+			["weight" => 1, "element" => [
+				"element_type" => "minecraft:legacy_single_pool_element",
+				"location" => "minecraft:village/plains/zombie/town_centers/plains_fountain_01",
+				"processors" => "minecraft:zombie_plains",
+				"projection" => "rigid",
+			]],
+		],
+	]));
+	$dp2 = \Newlandpe\CubiomesGenerator\structure\datapack\JavaDatapack::discover("$dpBase/structure", $tmpDp);
+	check(
+		$dp2 !== null
+		&& $dp2->processorFor("village/plains/town_centers", "village/plains/town_centers/plains_fountain_01") === "mossify_20_percent"
+		&& $dp2->processorFor("village/plains/town_centers", "village/plains/zombie/town_centers/plains_fountain_01") === "zombie_plains"
+		&& $dp2->processorFor("village/plains/town_centers", "village/plains/town_centers/unknown") === null,
+		"JavaDatapack::processorFor returns normal vs zombie processors and null for unknown"
+	);
+
+	// 2. IglooBuilder replaces Trapdoor with Snow on basementless Java igloo/top.nbt
+	$iglooRoot = (new \pocketmine\nbt\tag\CompoundTag())
+		->setTag("size", new \pocketmine\nbt\tag\ListTag([
+			new \pocketmine\nbt\tag\IntTag(2),
+			new \pocketmine\nbt\tag\IntTag(1),
+			new \pocketmine\nbt\tag\IntTag(1),
+		]))
+		->setTag("palette", new \pocketmine\nbt\tag\ListTag([
+			(new \pocketmine\nbt\tag\CompoundTag())->setString("Name", "minecraft:oak_trapdoor"),
+			(new \pocketmine\nbt\tag\CompoundTag())->setString("Name", "minecraft:snow_block"),
+		]))
+		->setTag("blocks", new \pocketmine\nbt\tag\ListTag([
+			(new \pocketmine\nbt\tag\CompoundTag())
+				->setTag("pos", new \pocketmine\nbt\tag\ListTag([new \pocketmine\nbt\tag\IntTag(0), new \pocketmine\nbt\tag\IntTag(0), new \pocketmine\nbt\tag\IntTag(0)]))
+				->setInt("state", 0),
+			(new \pocketmine\nbt\tag\CompoundTag())
+				->setTag("pos", new \pocketmine\nbt\tag\ListTag([new \pocketmine\nbt\tag\IntTag(1), new \pocketmine\nbt\tag\IntTag(0), new \pocketmine\nbt\tag\IntTag(0)]))
+				->setInt("state", 1),
+		]));
+	file_put_contents("$dpBase/structure/igloo/top.nbt", gzencode((new \pocketmine\nbt\BigEndianNbtSerializer())->write(new \pocketmine\nbt\TreeRoot($iglooRoot))));
+	$igLib = new \Newlandpe\CubiomesGenerator\structure\template\StructureLibrary("$dpBase/structure", $tmpDp);
+	$igBuilder = new \Newlandpe\CubiomesGenerator\structure\builder\IglooBuilder($igLib, $owNative, 913997947);
+	$igTested = false;
+	$igOk = false;
+	for($icx = -200; $icx <= 200 && !$igTested; $icx += 4){
+		for($icz = -200; $icz <= 200 && !$igTested; $icz += 4){
+			foreach($owNative->getStructuresForChunk($icx, $icz) as $is){
+				if($is["type"] !== "igloo"){
+					continue;
+				}
+				$iv = $owNative->getStructureVariant("igloo", $is["x"], $is["z"]);
+				if($iv !== null && !$iv["basement"] && $owNative->getSurfaceHeight($is["x"] + 8, $is["z"] + 8) >= 63){
+					$igPieces = $igBuilder->build(
+						new \Newlandpe\CubiomesGenerator\structure\StructureRequest("igloo", $is["x"], $is["z"], []),
+						new \pocketmine\utils\Random(1)
+					);
+					$igTested = true;
+					$snowId = VanillaBlocks::SNOW()->getStateId();
+					$traps = $snows = 0;
+					foreach($igPieces[0]->template->blocks as $bid){
+						if($reg->fromStateId($bid) instanceof \pocketmine\block\Trapdoor) ++$traps;
+						if($bid === $snowId) ++$snows;
+					}
+					$igOk = $igPieces !== [] && $traps === 0 && $snows === 2;
+					break 3;
+				}
+			}
+		}
+	}
+	check($igTested && $igOk, "IglooBuilder strips Trapdoor and replaces with snow for basementless Java igloo/top.nbt");
+
+	// 3. PillagerOutpostBuilder overlays non-air watchtower_overgrown and samples features pool
+	$mkSingleNbt = static function(string $blockName, int $sx = 1, int $sy = 1, int $sz = 1, int $bx = 0, int $by = 0, int $bz = 0) : string{
+		$root = (new \pocketmine\nbt\tag\CompoundTag())
+			->setTag("size", new \pocketmine\nbt\tag\ListTag([
+				new \pocketmine\nbt\tag\IntTag($sx),
+				new \pocketmine\nbt\tag\IntTag($sy),
+				new \pocketmine\nbt\tag\IntTag($sz),
+			]))
+			->setTag("palette", new \pocketmine\nbt\tag\ListTag([
+				(new \pocketmine\nbt\tag\CompoundTag())->setString("Name", $blockName),
+			]))
+			->setTag("blocks", new \pocketmine\nbt\tag\ListTag([
+				(new \pocketmine\nbt\tag\CompoundTag())
+					->setTag("pos", new \pocketmine\nbt\tag\ListTag([
+						new \pocketmine\nbt\tag\IntTag($bx),
+						new \pocketmine\nbt\tag\IntTag($by),
+						new \pocketmine\nbt\tag\IntTag($bz),
+					]))
+					->setInt("state", 0),
+			]));
+		return gzencode((new \pocketmine\nbt\BigEndianNbtSerializer())->write(new \pocketmine\nbt\TreeRoot($root)));
+	};
+	file_put_contents("$dpBase/structure/pillager_outpost/watchtower.nbt", $mkSingleNbt("minecraft:stone", 2, 2, 1, 0, 0, 0));
+	file_put_contents("$dpBase/structure/pillager_outpost/watchtower_overgrown.nbt", $mkSingleNbt("minecraft:mossy_cobblestone", 2, 2, 1, 1, 1, 0));
+	file_put_contents("$dpBase/structure/pillager_outpost/feature_cage_with_allays.nbt", $mkSingleNbt("minecraft:gold_block"));
+	file_put_contents("$dpBase/worldgen/processor_list/outpost_rot.json", json_encode([
+		"processors" => [["processor_type" => "minecraft:block_rot", "integrity" => 1.0]],
+	]));
+	@mkdir("$dpBase/worldgen/template_pool/pillager_outpost", 0777, true);
+	file_put_contents("$dpBase/worldgen/template_pool/pillager_outpost/features.json", json_encode([
+		"fallback" => "minecraft:empty",
+		"elements" => [[
+			"weight" => 1,
+			"element" => [
+				"element_type" => "minecraft:legacy_single_pool_element",
+				"location" => "minecraft:pillager_outpost/feature_cage_with_allays",
+				"projection" => "rigid",
+			],
+		]],
+	]));
+	$opLib = new \Newlandpe\CubiomesGenerator\structure\template\StructureLibrary("$dpBase/structure", $tmpDp);
+	$opPieces = (new \Newlandpe\CubiomesGenerator\structure\builder\PillagerOutpostBuilder($opLib, $owNative, 913997947))->build(
+		new \Newlandpe\CubiomesGenerator\structure\StructureRequest("pillager_outpost", 0, 0, []),
+		new \pocketmine\utils\Random(1)
+	);
+	$stoneId = VanillaBlocks::STONE()->getStateId();
+	$mossyCobbleId = VanillaBlocks::MOSSY_COBBLESTONE()->getStateId();
+	$goldBlockId = VanillaBlocks::GOLD()->getStateId();
+	$opHasStone = $opHasMossy = $opHasAllayCage = false;
+	if($opPieces !== []){
+		foreach($opPieces[0]->template->blocks as $bid){
+			if($bid === $stoneId) $opHasStone = true;
+			if($bid === $mossyCobbleId) $opHasMossy = true;
+		}
+		foreach(array_slice($opPieces, 1) as $fp){
+			foreach($fp->template->blocks as $bid){
+				if($bid === $goldBlockId) $opHasAllayCage = true;
+			}
+		}
+	}
+	check(count($opPieces) === 5 && $opHasStone && $opHasMossy && $opHasAllayCage,
+		"PillagerOutpostBuilder merges overgrown overlay and places pillager_outpost/features pool");
 }finally{
 	$it = new RecursiveIteratorIterator(new RecursiveDirectoryIterator($tmpDp, FilesystemIterator::SKIP_DOTS), RecursiveIteratorIterator::CHILD_FIRST);
 	foreach($it as $f){
