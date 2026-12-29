@@ -9,6 +9,7 @@ use Newlandpe\CubiomesGenerator\generator\Dimension;
 use pocketmine\block\Bamboo;
 use pocketmine\block\Block;
 use pocketmine\block\BlockTypeIds;
+use pocketmine\block\Leaves;
 use pocketmine\block\Liquid;
 use pocketmine\block\RuntimeBlockStateRegistry;
 use pocketmine\block\VanillaBlocks;
@@ -62,6 +63,8 @@ final class VegetationPlacer{
 	private array $mushroomSoilCache = [];
 	/** @var array<int, bool> */
 	private array $replaceableCache = [];
+	/** @var array<int, bool> */
+	private array $mushroomStemReplaceableCache = [];
 
 	public function __construct(
 		private readonly WorldGenerator $native,
@@ -301,7 +304,7 @@ final class VegetationPlacer{
 		$radius = is_int($cfg["radius"] ?? null) ? max(1, $cfg["radius"]) : ($isRed ? 2 : 3);
 
 		for($i = 0; $i < $height; ++$i){
-			$this->setClipped($chunk, $chunkX, $chunkZ, $ox, $baseY + $i, $oz, $stemId, true);
+			$this->setMushroomStem($chunk, $chunkX, $chunkZ, $ox, $baseY + $i, $oz, $stemId);
 		}
 
 		if($isRed){
@@ -815,6 +818,28 @@ final class VegetationPlacer{
 			}
 		}
 		return false;
+	}
+
+	private function setMushroomStem(Chunk $chunk, int $chunkX, int $chunkZ, int $wx, int $wy, int $wz, int $stateId) : void{
+		if(($wx >> 4) !== $chunkX || ($wz >> 4) !== $chunkZ || $wy < $this->minY || $wy > $this->maxY){
+			return;
+		}
+		$lx = $wx & 15;
+		$lz = $wz & 15;
+		if($this->canReplaceMushroomStem($chunk->getBlockStateId($lx, $wy, $lz))){
+			$chunk->setBlockStateId($lx, $wy, $lz, $stateId);
+		}
+	}
+
+	private function canReplaceMushroomStem(int $stateId) : bool{
+		if($stateId === Block::EMPTY_STATE_ID){
+			return true;
+		}
+		if(!isset($this->mushroomStemReplaceableCache[$stateId])){
+			$blk = RuntimeBlockStateRegistry::getInstance()->fromStateId($stateId);
+			$this->mushroomStemReplaceableCache[$stateId] = $blk->canBeReplaced() || $blk instanceof Leaves;
+		}
+		return $this->mushroomStemReplaceableCache[$stateId];
 	}
 
 	private function setClipped(Chunk $chunk, int $chunkX, int $chunkZ, int $wx, int $wy, int $wz, int $stateId, bool $overwrite) : void{
