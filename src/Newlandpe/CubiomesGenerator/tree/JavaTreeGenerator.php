@@ -108,8 +108,24 @@ final class JavaTreeGenerator{
 					$this->setSoil($chunk, $chunkX, $chunkZ, $ox + $dx, $groundY, $oz + $dz, $feature->dirtState, $minY, $maxY);
 				}
 				if($isDouble){
-					for($sy = -2; $sy < 0; ++$sy){
-						$this->setLog($chunk, $chunkX, $chunkZ, $ox + $dx, $baseY + $sy, $oz + $dz, $feature->trunkStates["y"], $minY, $maxY, false);
+					$colX = $ox + $dx;
+					$colZ = $oz + $dz;
+					$inChunk = ($colX >> 4) === $chunkX && ($colZ >> 4) === $chunkZ;
+					for($sy = -1; $sy >= -6; --$sy){
+						$wy = $baseY + $sy;
+						if($wy < $minY){
+							break;
+						}
+						if($inChunk){
+							$existing = $chunk->getBlockStateId($colX & 15, $wy, $colZ & 15);
+							if(!$this->canReplaceLog($existing)){
+								if($feature->dirtState !== null){
+									$this->setSoil($chunk, $chunkX, $chunkZ, $colX, $wy, $colZ, $feature->dirtState, $minY, $maxY);
+								}
+								break;
+							}
+						}
+						$this->setLog($chunk, $chunkX, $chunkZ, $colX, $wy, $colZ, $feature->trunkStates["y"], $minY, $maxY, false);
 					}
 				}
 			}
@@ -303,15 +319,16 @@ final class JavaTreeGenerator{
 		if($baseY + $totalH + 4 > $maxY){
 			$totalH = max(5, $maxY - $baseY - 4);
 		}
-		$trunkH = max(2, (int) floor($totalH * 0.618));
+		$trunkH = max(3, $totalH - 2);
 		for($i = 0; $i < $trunkH; ++$i){
 			$this->setLog($c, $cx, $cz, $ox, $baseY + $i, $oz, $f->trunkStates["y"], $minY, $maxY);
 		}
 
-		$attachments = [[$ox, $baseY + $totalH, $oz, 0, false]];
+		$attachments = [[$ox, $baseY + $totalH - 1, $oz, 0, false]];
 		$clusterCount = 2 + $r->nextBoundedInt(4);
-		$minBranchY = (int) floor($totalH * 0.2);
-		$span = max(1, $totalH - $minBranchY - 1);
+		$minBranchY = max(2, (int) floor($totalH * 0.3));
+		$maxBranchY = max($minBranchY, $totalH - 2);
+		$span = max(1, $maxBranchY - $minBranchY + 1);
 		for($b = 0; $b < $clusterCount; ++$b){
 			$relY = $minBranchY + $r->nextBoundedInt($span);
 			$angle = $r->nextFloat() * 6.2831853;
@@ -319,7 +336,7 @@ final class JavaTreeGenerator{
 			$bx = $ox + (int) round(cos($angle) * $dist);
 			$bz = $oz + (int) round(sin($angle) * $dist);
 			$by = $baseY + $relY;
-			$startY = max($baseY + 1, $by - (int) round($dist * 0.381));
+			$startY = min($baseY + $trunkH - 1, max($baseY + 1, $by - (int) round($dist * 0.381)));
 			$this->placeLine($c, $cx, $cz, $ox, $startY, $oz, $bx, $by, $bz, $f->trunkStates, $minY, $maxY);
 			$attachments[] = [$bx, $by, $bz, 0, false];
 		}
@@ -390,15 +407,25 @@ final class JavaTreeGenerator{
 				$bx = $ox + $dx;
 				$bz = $oz + $dz;
 				$by = $ly;
+				$lastX = $ox;
+				$lastY = $ly;
+				$lastZ = $oz;
+				$placedBranch = false;
 				for($s = 0; $s < $branchSteps; ++$s){
 					$this->setLog($c, $cx, $cz, $bx, $by, $bz, $f->trunkStates["y"], $minY, $maxY);
+					$lastX = $bx;
+					$lastY = $by;
+					$lastZ = $bz;
+					$placedBranch = true;
 					++$by;
 					if($s < $branchLen){
 						$bx += $dx;
 						$bz += $dz;
 					}
 				}
-				$attachments[] = [$bx, $by, $bz, 0, false];
+				if($placedBranch){
+					$attachments[] = [$lastX, $lastY + 1, $lastZ, 0, false];
+				}
 			}
 		}
 		$attachments[] = [$ox, $baseY + $height, $oz, 0, false];
@@ -425,7 +452,7 @@ final class JavaTreeGenerator{
 			for($step = 0; $step < $reach; ++$step){
 				$rx += $dx;
 				$rz += $dz;
-				$this->setDecor($c, $cx, $cz, $rx, $ry, $rz, $f->rootState, $minY, $maxY);
+				$this->setRoot($c, $cx, $cz, $rx, $ry, $rz, $f->rootState, false, $minY, $maxY);
 				if($above !== null && $r->nextFloat() < $aboveChance){
 					$this->setDecor($c, $cx, $cz, $rx, $ry + 1, $rz, $above, $minY, $maxY);
 				}
@@ -434,13 +461,13 @@ final class JavaTreeGenerator{
 				}
 			}
 			while($ry >= $groundY - 1 && $ry > $minY){
-				$this->setDecor($c, $cx, $cz, $rx, $ry, $rz, $ry <= $groundY ? $muddy : $f->rootState, $minY, $maxY);
+				$this->setRoot($c, $cx, $cz, $rx, $ry, $rz, $ry <= $groundY ? $muddy : $f->rootState, $ry <= $groundY, $minY, $maxY);
 				--$ry;
 			}
 		}
 
 		for($ry = $baseY - 1; $ry >= $groundY && $ry > $minY; --$ry){
-			$this->setDecor($c, $cx, $cz, $ox, $ry, $oz, $ry === $groundY ? $muddy : $f->rootState, $minY, $maxY);
+			$this->setRoot($c, $cx, $cz, $ox, $ry, $oz, $ry === $groundY ? $muddy : $f->rootState, $ry <= $groundY, $minY, $maxY);
 		}
 	}
 
@@ -471,8 +498,10 @@ final class JavaTreeGenerator{
 
 			case "fancy_foliage_placer":
 				$folH = max(2, $this->evalIntProvider($cfg["height"] ?? 4, $r));
-				for($dy = $offset; $dy >= $offset - $folH; --$dy){
-					$layerR = $baseRadius + (($dy !== $offset && $dy !== $offset - $folH) ? 1 : 0);
+				$topOff = intdiv($folH, 2);
+				$botOff = $topOff - $folH;
+				for($dy = $topOff; $dy >= $botOff; --$dy){
+					$layerR = $baseRadius + (($dy !== $topOff && $dy !== $botOff) ? 1 : 0);
 					for($dx = -$layerR; $dx <= $layerR; ++$dx){
 						for($dz = -$layerR; $dz <= $layerR; ++$dz){
 							if($dx * $dx + $dz * $dz <= ($layerR + 0.35) * ($layerR + 0.35)){
@@ -620,11 +649,38 @@ final class JavaTreeGenerator{
 			case "random_spread_foliage_placer":
 				$folH = max(1, $this->evalIntProvider($cfg["foliage_height"] ?? 2, $r));
 				$attempts = max(10, (int) ($cfg["leaf_placement_attempts"] ?? 50));
+				/** @var list<array{int, int, int}> $placed */
+				$placed = [];
+				/** @var array<string, true> $seen */
+				$seen = [];
+				for($dy = 0; $dy <= 1; ++$dy){
+					for($dx = -1; $dx <= 1; ++$dx){
+						for($dz = -1; $dz <= 1; ++$dz){
+							if(abs($dx) === 1 && abs($dz) === 1 && $r->nextBoundedInt(2) === 0){
+								continue;
+							}
+							$this->setLeaf($c, $cx, $cz, $ax + $dx, $ay + $offset + $dy, $az + $dz, $this->pickLeaf($f->foliageStates, $r), $minY, $maxY);
+							$placed[] = [$dx, $dy, $dz];
+							$seen["$dx:$dy:$dz"] = true;
+						}
+					}
+				}
+				$dirs = [[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1]];
 				for($i = 0; $i < $attempts; ++$i){
-					$dx = $r->nextBoundedInt($baseRadius + 1) - $r->nextBoundedInt($baseRadius + 1);
-					$dy = $r->nextBoundedInt($folH + 1) - $r->nextBoundedInt($folH + 1);
-					$dz = $r->nextBoundedInt($baseRadius + 1) - $r->nextBoundedInt($baseRadius + 1);
-					$this->setLeaf($c, $cx, $cz, $ax + $dx, $ay + $offset + $dy, $az + $dz, $this->pickLeaf($f->foliageStates, $r), $minY, $maxY);
+					[$bx, $by, $bz] = $placed[$r->nextBoundedInt(count($placed))];
+					[$sdx, $sdy, $sdz] = $dirs[$r->nextBoundedInt(6)];
+					$nx = $bx + $sdx;
+					$ny = $by + $sdy;
+					$nz = $bz + $sdz;
+					if(abs($nx) > $baseRadius || abs($nz) > $baseRadius || $ny < 0 || $ny > $folH){
+						continue;
+					}
+					$this->setLeaf($c, $cx, $cz, $ax + $nx, $ay + $offset + $ny, $az + $nz, $this->pickLeaf($f->foliageStates, $r), $minY, $maxY);
+					$key = "$nx:$ny:$nz";
+					if(!isset($seen[$key])){
+						$seen[$key] = true;
+						$placed[] = [$nx, $ny, $nz];
+					}
 				}
 				break;
 		}
@@ -874,6 +930,18 @@ final class JavaTreeGenerator{
 		$lx = $wx & 15;
 		$lz = $wz & 15;
 		if($this->canReplaceLeaf($c->getBlockStateId($lx, $wy, $lz))){
+			$c->setBlockStateId($lx, $wy, $lz, $stateId);
+		}
+	}
+
+	private function setRoot(Chunk $c, int $cx, int $cz, int $wx, int $wy, int $wz, int $stateId, bool $intoSoil, int $minY, int $maxY) : void{
+		if(($wx >> 4) !== $cx || ($wz >> 4) !== $cz || $wy < $minY || $wy > $maxY){
+			return;
+		}
+		$lx = $wx & 15;
+		$lz = $wz & 15;
+		$existing = $c->getBlockStateId($lx, $wy, $lz);
+		if($this->canReplaceLog($existing) || ($intoSoil && $this->canReplaceSoil($existing))){
 			$c->setBlockStateId($lx, $wy, $lz, $stateId);
 		}
 	}
