@@ -14,7 +14,7 @@ level-type=cubiomes
 generator-settings=1.21
 ```
 
-To enable template-based structures (villages, mansions, ancient cities, trial chambers, bastions, end cities, etc.) and vanilla Java Edition trees (including 2×2 mega jungle, mega spruce, mega pine, fancy oak, cherry, and mangrove trees), place a vanilla Java Edition datapack inside `plugin_data/CubiomesGenerator/datapack/` (so `data/minecraft/structure/` and `data/minecraft/worldgen/` exist). When `worldgen/configured_feature/` is present and `ext-cubiomes` exposes `Cubiomes\NO_TREES`, Overworld trees are generated directly from the datapack's `minecraft:tree` definitions; otherwise built-in C trees are used. Procedural structures (pyramids, temples, monuments, mineshafts, strongholds, fortresses, buried treasure, geodes, coral reefs, and more) work out of the box without a datapack.
+To enable template-based structures (villages, mansions, ancient cities, trial chambers, bastions, end cities, etc.) and vanilla Java Edition trees (including 2×2 mega jungle, mega spruce, mega pine, fancy oak, cherry, and mangrove trees), place a vanilla Java Edition datapack inside `plugin_data/CubiomesGenerator/datapack/` (so `data/minecraft/structure/` and `data/minecraft/worldgen/` exist). Overworld trees are generated directly from the datapack's `worldgen/configured_feature/` `minecraft:tree` definitions. Procedural structures (pyramids, temples, monuments, mineshafts, strongholds, fortresses, buried treasure, geodes, coral reefs, and more) work out of the box without a datapack.
 
 ## Commands
 
