@@ -811,6 +811,173 @@ $btPieces = (new \Newlandpe\CubiomesGenerator\structure\builder\BuriedTreasureBu
 check($btPieces !== [] && $btPieces[0]->template->sizeX === 3 && count($btPieces[0]->template->tileBlocks) === 1,
 	"BuriedTreasureBuilder encases chest in 3x3x3 shell");
 
+// Wave 2 checks
+$orientOk = true;
+$expectedFacings = [
+	0 => \pocketmine\math\Facing::NORTH, // SOUTH mirrored across Z -> NORTH
+	1 => \pocketmine\math\Facing::EAST,  // SOUTH mirrored(false) -> NORTH, rotated(1) -> EAST
+	2 => \pocketmine\math\Facing::SOUTH, // identity
+	3 => \pocketmine\math\Facing::WEST,  // SOUTH rotated(1) -> WEST
+];
+$reg = RuntimeBlockStateRegistry::getInstance();
+$southStair = VanillaBlocks::STONE_BRICK_STAIRS()->setFacing(\pocketmine\math\Facing::SOUTH)->getStateId();
+foreach([0, 1, 2, 3] as $rot){
+	$oc = new \Newlandpe\CubiomesGenerator\structure\builder\PieceCanvas(5, 3, 9);
+	$oc->set(1, 1, 2, $southStair);
+	$ot = $oc->toOrientedTemplate($rot);
+	$foundPos = null;
+	$foundFacing = null;
+	foreach($ot->blocks as $idx => $id){
+		[$wx, $wy, $wz] = $ot->position($idx);
+		$foundPos = [$wx, $wy, $wz];
+		$b = $reg->fromStateId($id);
+		if($b instanceof \pocketmine\block\Stair){
+			$foundFacing = $b->getFacing();
+		}
+	}
+	if($foundPos === null){
+		$orientOk = false;
+		break;
+	}
+	[$backX, $backZ] = \Newlandpe\CubiomesGenerator\structure\builder\PieceCanvas::worldOffsetToLocal($foundPos[0], $foundPos[2], 5, 9, $rot);
+	if($backX !== 1 || $backZ !== 2 || $foundFacing !== $expectedFacings[$rot]){
+		$orientOk = false;
+	}
+}
+check($orientOk, "PieceCanvas toOrientedTemplate and worldOffsetToLocal round-trip across 4 rotations");
+
+$gwPieces = (new \Newlandpe\CubiomesGenerator\structure\builder\EndGatewayBuilder($endNative))->build(
+	new \Newlandpe\CubiomesGenerator\structure\StructureRequest("end_gateway", 0, 0, ["fixed" => true]),
+	new \pocketmine\utils\Random(1)
+);
+$gwBedrock = 0;
+$gwHasCaps = false;
+if($gwPieces !== []){
+	$bedrockId = VanillaBlocks::BEDROCK()->getStateId();
+	$gt = $gwPieces[0]->template;
+	foreach($gt->blocks as $id){
+		if($id === $bedrockId) ++$gwBedrock;
+	}
+	$gwHasCaps = ($gt->blocks[$gt->index(1, 1, 1)] ?? null) === $bedrockId
+		&& ($gt->blocks[$gt->index(1, 3, 1)] ?? null) === $bedrockId
+		&& !isset($gt->blocks[$gt->index(1, 2, 1)]);
+}
+check($gwBedrock === 12 && $gwHasCaps, "EndGatewayBuilder fixed gateway has 12 bedrock blocks including inner caps");
+
+$monPieces = (new \Newlandpe\CubiomesGenerator\structure\builder\MonumentBuilder($owNative))->build(
+	new \Newlandpe\CubiomesGenerator\structure\StructureRequest("monument", 0, 0, []),
+	new \pocketmine\utils\Random(42)
+);
+$monGold = $monWet = $monLantern = $monBricks = $monFloorY0 = 0;
+$monFlagsOk = false;
+if($monPieces !== []){
+	$mp = $monPieces[0];
+	$mt = $mp->template;
+	$monFlagsOk = $mt->sizeX === 58 && $mt->sizeY === 23 && $mt->sizeZ === 58
+		&& ($mp->flags & PlacedPiece::FLOOD) !== 0
+		&& ($mp->flags & PlacedPiece::FOUNDATION) !== 0;
+	$goldId = VanillaBlocks::GOLD()->getStateId();
+	$wetSpongeId = VanillaBlocks::SPONGE()->setWet(true)->getStateId();
+	$lanternId = VanillaBlocks::SEA_LANTERN()->getStateId();
+	$bricksId = VanillaBlocks::PRISMARINE_BRICKS()->getStateId();
+	foreach($mt->blocks as $idx => $id){
+		[, $ly, ] = $mt->position($idx);
+		if($ly === 0) ++$monFloorY0;
+		if($id === $goldId) ++$monGold;
+		if($id === $wetSpongeId) ++$monWet;
+		if($id === $lanternId) ++$monLantern;
+		if($id === $bricksId) ++$monBricks;
+	}
+}
+check($monFlagsOk && $monGold === 8 && $monWet >= 20 && $monLantern >= 20 && $monBricks > 0 && $monFloorY0 > 0 && $monFloorY0 < (58 * 58 / 2),
+	"MonumentBuilder has 58x23x58 layout, stilts (y0=$monFloorY0), 8 gold, $monWet wet sponges, and $monLantern lanterns");
+
+$fortHasStairs = $fortHasFence = $fortHasSpawner = $fortHasSoul = $fortHasWart = $fortHasFoundation = false;
+$nbFenceId = VanillaBlocks::NETHER_BRICK_FENCE()->getStateId();
+$soulId = VanillaBlocks::SOUL_SAND()->getStateId();
+$wartId = VanillaBlocks::NETHER_WART()->getStateId();
+for($fcx = -60; $fcx <= 60; $fcx += 4){
+	for($fcz = -60; $fcz <= 60; $fcz += 4){
+		foreach($netherNative->getStructuresForChunk($fcx, $fcz) as $fs){
+			if($fs["type"] !== "fortress"){
+				continue;
+			}
+			$fortPieces = (new \Newlandpe\CubiomesGenerator\structure\builder\FortressBuilder($netherNative))->build(
+				new \Newlandpe\CubiomesGenerator\structure\StructureRequest("fortress", $fs["x"], $fs["z"], []),
+				new \pocketmine\utils\Random(1)
+			);
+			foreach($fortPieces as $fp){
+				if(($fp->flags & PlacedPiece::FOUNDATION) !== 0) $fortHasFoundation = true;
+				foreach($fp->template->tileBlocks as $tb){
+					if($tb->getTypeId() === VanillaBlocks::MONSTER_SPAWNER()->getTypeId()) $fortHasSpawner = true;
+				}
+				foreach($fp->template->blocks as $id){
+					if($id === $nbFenceId) $fortHasFence = true;
+					if($id === $soulId) $fortHasSoul = true;
+					if($id === $wartId) $fortHasWart = true;
+					$b = $reg->fromStateId($id);
+					if($b instanceof \pocketmine\block\Stair && $b->getTypeId() === VanillaBlocks::NETHER_BRICK_STAIRS()->getTypeId()){
+						$fortHasStairs = true;
+					}
+				}
+			}
+			if($fortHasStairs && $fortHasFence && $fortHasSpawner && $fortHasSoul && $fortHasWart && $fortHasFoundation){
+				break 3;
+			}
+		}
+	}
+}
+check($fortHasStairs && $fortHasFence && $fortHasSpawner && $fortHasSoul && $fortHasWart && $fortHasFoundation,
+	"FortressBuilder has stairs=$fortHasStairs fence=$fortHasFence spawner=$fortHasSpawner soul=$fortHasSoul wart=$fortHasWart found=$fortHasFoundation");
+
+$shPortalFrames = 0;
+$shHasSpawner = $shHasLava = $shHasBookshelf = $shHasLadder = $shHasCobweb = $shHasBars = $shHasIronDoor = false;
+$shList = $owNative->getStrongholds(3);
+foreach($shList as $shPos){
+	$shBuilt = (new \Newlandpe\CubiomesGenerator\structure\builder\StrongholdBuilder($owNative))->build(
+		new \Newlandpe\CubiomesGenerator\structure\StructureRequest("stronghold", $shPos["x"], $shPos["z"], []),
+		new \pocketmine\utils\Random(1)
+	);
+	$bookshelfId = VanillaBlocks::BOOKSHELF()->getStateId();
+	$cobwebId = VanillaBlocks::COBWEB()->getStateId();
+	$barsId = VanillaBlocks::IRON_BARS()->getStateId();
+	$lavaId = VanillaBlocks::LAVA()->getStateId();
+	$ironDoorType = VanillaBlocks::IRON_DOOR()->getTypeId();
+	$spawnerType = VanillaBlocks::MONSTER_SPAWNER()->getTypeId();
+	foreach($shBuilt as $sp){
+		$pFrames = 0;
+		$pHasSpawner = false;
+		$pHasLava = false;
+		foreach($sp->template->tileBlocks as $tb){
+			if($tb->getTypeId() === $spawnerType){
+				$pHasSpawner = true;
+				$shHasSpawner = true;
+			}
+		}
+		foreach($sp->template->blocks as $id){
+			if($id === $bookshelfId) $shHasBookshelf = true;
+			if($id === $cobwebId) $shHasCobweb = true;
+			if($id === $barsId) $shHasBars = true;
+			if($id === $lavaId){
+				$pHasLava = true;
+				$shHasLava = true;
+			}
+			$b = $reg->fromStateId($id);
+			if($b instanceof \pocketmine\block\EndPortalFrame) ++$pFrames;
+			if($b instanceof \pocketmine\block\Ladder) $shHasLadder = true;
+			if($b->getTypeId() === $ironDoorType) $shHasIronDoor = true;
+		}
+		if($pFrames === 12 && $pHasSpawner && $pHasLava){
+			$shPortalFrames = 12;
+		}
+	}
+	if($shPortalFrames === 12 && $shHasBookshelf && $shHasLadder && $shHasCobweb && $shHasBars && $shHasIronDoor){
+		break;
+	}
+}
+check($shPortalFrames === 12 && $shHasSpawner && $shHasLava && $shHasBookshelf && $shHasLadder && $shHasCobweb && $shHasBars && $shHasIronDoor,
+	"StrongholdBuilder has portal room (12 frames+spawner+lava), library (bookshelves+ladder+cobwebs), and prison hall (bars+iron door)");
+
 $directory = $argv[1] ?? __DIR__ . "/../structures";
 if(!is_dir($directory)){
 	echo "\n(no templates in $directory: skipping the tests which need them)\n";
