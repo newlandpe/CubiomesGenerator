@@ -10,3 +10,7 @@ load: STARTUP
 extensions:
   cubiomes: "*"
   chunkutils2: "*"
+permissions:
+  cubiomesgenerator.command.locate:
+    description: "Allows using /locate to find biomes and structures"
+    default: op
