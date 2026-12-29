@@ -6,20 +6,22 @@ namespace Newlandpe\CubiomesGenerator\structure\builder;
 
 use Newlandpe\CubiomesGenerator\structure\StructureRequest;
 use Newlandpe\CubiomesGenerator\structure\placement\PlacedPiece;
-use Newlandpe\CubiomesGenerator\structure\template\StructureTemplate;
 use pocketmine\block\VanillaBlocks;
 use pocketmine\utils\Random;
 use function min;
 
+/**
+ * Vanilla EndGatewayFeature: 12-block bedrock cage surrounding the gateway
+ * position (center left empty as PocketMine has no end_gateway block).
+ */
 final class EndGatewayBuilder extends ProceduralStructureBuilder{
 
 	public function build(StructureRequest $request, Random $random) : array{
 		$x = $request->x;
 		$z = $request->z;
-		$native = $this->native;
 		$fixed = $request->data["fixed"] ?? false;
 		if(!$fixed){
-			$ground = $native->getSurfaceHeight($x + 8, $z + 8);
+			$ground = $this->native->getSurfaceHeight($x + 8, $z + 8);
 			if($ground < 50){
 				return [];
 			}
@@ -31,20 +33,23 @@ final class EndGatewayBuilder extends ProceduralStructureBuilder{
 			$pz = $z - 1;
 			$py = 75;
 		}
+
 		$bedrock = VanillaBlocks::BEDROCK()->getStateId();
-		$blocks = [];
-		$sy = 5;
-		$sz = 3;
-		$blocks[self::idx(1, 0, 1, $sy, $sz)] = $bedrock;
-		$blocks[self::idx(1, 4, 1, $sy, $sz)] = $bedrock;
-		$blocks[self::idx(0, 1, 1, $sy, $sz)] = $bedrock;
-		$blocks[self::idx(2, 1, 1, $sy, $sz)] = $bedrock;
-		$blocks[self::idx(1, 1, 0, $sy, $sz)] = $bedrock;
-		$blocks[self::idx(1, 1, 2, $sy, $sz)] = $bedrock;
-		$blocks[self::idx(0, 3, 1, $sy, $sz)] = $bedrock;
-		$blocks[self::idx(2, 3, 1, $sy, $sz)] = $bedrock;
-		$blocks[self::idx(1, 3, 0, $sy, $sz)] = $bedrock;
-		$blocks[self::idx(1, 3, 2, $sy, $sz)] = $bedrock;
-		return [new PlacedPiece(new StructureTemplate(3, $sy, $sz, $blocks), $px, $py, $pz)];
+		$c = new PieceCanvas(3, 5, 3);
+
+		// Bottom and top caps
+		$c->set(1, 0, 1, $bedrock);
+		$c->set(1, 4, 1, $bedrock);
+
+		// Lower and upper 5-block bedrock crosses (y = 1 and y = 3)
+		foreach([1, 3] as $y){
+			$c->set(1, $y, 1, $bedrock);
+			$c->set(0, $y, 1, $bedrock);
+			$c->set(2, $y, 1, $bedrock);
+			$c->set(1, $y, 0, $bedrock);
+			$c->set(1, $y, 2, $bedrock);
+		}
+
+		return [new PlacedPiece($c->toTemplate(), $px, $py, $pz)];
 	}
 }
