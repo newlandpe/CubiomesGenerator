@@ -42,6 +42,14 @@ final class JigsawAssembler{
 	private array $pieces = [];
 
 	/**
+	 * Parent index and whether each piece was placed inside its parent,
+	 * parallel to $this->pieces.
+	 *
+	 * @var list<array{parent: ?int, inside: bool}>
+	 */
+	private array $links = [];
+
+	/**
 	 * @param \Closure(int, int) : int $surface world (x, z) => surface height
 	 * @param int $radius pieces stay within this distance of the start
 	 * @param bool $flat collision by footprint only (heights follow the terrain)
@@ -63,14 +71,16 @@ final class JigsawAssembler{
 	 */
 	public function assemble(StructureTemplate $start, int $x, int $y, int $z) : array{
 		$this->pieces = [["template" => $start, "x" => $x, "y" => $y, "z" => $z, "terrain" => false, "depth" => 0]];
+		$this->links = [["parent" => null, "inside" => false]];
 		$queue = [0];
 		while($queue !== [] && count($this->pieces) < $this->maxPieces){
 			$parentIndex = array_shift($queue);
 			$parent = $this->pieces[$parentIndex];
 			foreach($this->shuffle($parent["template"]->jigsaws) as $jigsaw){
-				$child = $this->attach($parent, $jigsaw);
-				if($child !== null && count($this->pieces) < $this->maxPieces){
-					$this->pieces[] = $child;
+				$attached = $this->attach($parentIndex, $jigsaw);
+				if($attached !== null && count($this->pieces) < $this->maxPieces){
+					$this->pieces[] = $attached["piece"];
+					$this->links[] = ["parent" => $parentIndex, "inside" => $attached["inside"]];
 					$queue[] = count($this->pieces) - 1;
 				}
 			}
@@ -79,10 +89,10 @@ final class JigsawAssembler{
 	}
 
 	/**
-	 * @param array{template: StructureTemplate, x: int, y: int, z: int, terrain: bool, depth: int} $parent
-	 * @return array{template: StructureTemplate, x: int, y: int, z: int, terrain: bool, depth: int}|null
+	 * @return array{piece: array{template: StructureTemplate, x: int, y: int, z: int, terrain: bool, depth: int}, inside: bool}|null
 	 */
-	private function attach(array $parent, Jigsaw $jigsaw) : ?array{
+	private function attach(int $parentIndex, Jigsaw $jigsaw) : ?array{
+		$parent = $this->pieces[$parentIndex];
 		if($jigsaw->pool === "" || $jigsaw->pool === "minecraft:empty"){
 			return null;
 		}
@@ -142,7 +152,7 @@ final class JigsawAssembler{
 					continue;
 				}
 				$terrain = $entry->projection === "terrain_matching";
-				$result = $this->tryPlace($parent, $jigsaw, $template, $terrain, $depth, $targetX, $targetY, $targetZ, $sourceY, $inside, $vertical);
+				$result = $this->tryPlace($parentIndex, $jigsaw, $template, $terrain, $depth, $targetX, $targetY, $targetZ, $sourceY, $inside, $vertical);
 				if($result !== null){
 					$placed = $result["piece"];
 					$turns = $result["turns"];
@@ -162,7 +172,7 @@ final class JigsawAssembler{
 						$merged = $merged->overlayNonAir($ovTpl);
 					}
 					$placed["template"] = $merged;
-					return $placed;
+					return ["piece" => $placed, "inside" => $inside];
 				}
 			}
 			return null;
@@ -174,20 +184,19 @@ final class JigsawAssembler{
 				continue;
 			}
 			$terrain = str_contains($name, "/streets/") || str_contains($name, "/terminators/");
-			$result = $this->tryPlace($parent, $jigsaw, $template, $terrain, $depth, $targetX, $targetY, $targetZ, $sourceY, $inside, $vertical);
+			$result = $this->tryPlace($parentIndex, $jigsaw, $template, $terrain, $depth, $targetX, $targetY, $targetZ, $sourceY, $inside, $vertical);
 			if($result !== null){
-				return $result["piece"];
+				return ["piece" => $result["piece"], "inside" => $inside];
 			}
 		}
 		return null;
 	}
 
 	/**
-	 * @param array{template: StructureTemplate, x: int, y: int, z: int, terrain: bool, depth: int} $parent
 	 * @return array{piece: array{template: StructureTemplate, x: int, y: int, z: int, terrain: bool, depth: int}, turns: int}|null
 	 */
 	private function tryPlace(
-		array $parent,
+		int $parentIndex,
 		Jigsaw $jigsaw,
 		StructureTemplate $template,
 		bool $terrain,
@@ -199,6 +208,7 @@ final class JigsawAssembler{
 		bool $inside,
 		bool $vertical
 	) : ?array{
+		$parent = $this->pieces[$parentIndex];
 		foreach($this->shuffle([0, 1, 2, 3]) as $turns){
 			$rotated = $template->rotated($turns);
 			foreach($this->shuffle($rotated->jigsaws) as $other){
@@ -234,7 +244,7 @@ final class JigsawAssembler{
 					$y = $targetY - $other->y;
 				}
 				$child = ["template" => $rotated, "x" => $x, "y" => $y, "z" => $z, "terrain" => $terrain, "depth" => $depth];
-				if($this->fits($child, $parent, $inside, $vertical)){
+				if($this->fits($child, $parentIndex, $inside, $vertical)){
 					return ["piece" => $child, "turns" => $turns];
 				}
 				continue 2; //the same position for this rotation would collide again
@@ -282,17 +292,25 @@ final class JigsawAssembler{
 
 	/**
 	 * @param array{template: StructureTemplate, x: int, y: int, z: int, terrain: bool, depth: int} $child
-	 * @param array{template: StructureTemplate, x: int, y: int, z: int, terrain: bool, depth: int} $parent
 	 */
-	private function fits(array $child, array $parent, bool $inside, bool $vertical) : bool{
+	private function fits(array $child, int $parentIndex, bool $inside, bool $vertical) : bool{
 		$t = $child["template"];
 		if($child["x"] < $this->centerX - $this->radius || $child["x"] + $t->sizeX > $this->centerX + $this->radius
 			|| $child["z"] < $this->centerZ - $this->radius || $child["z"] + $t->sizeZ > $this->centerZ + $this->radius){
 			return false;
 		}
-		foreach($this->pieces as $piece){
-			//decorations standing on, or placed inside of, their parent
-			if(($inside || ($vertical && $this->flat)) && $piece === $parent){
+		$allowed = [];
+		if($inside || ($vertical && $this->flat)){
+			$anc = $parentIndex;
+			$allowed[$anc] = true;
+			while($this->links[$anc]["inside"] && $this->links[$anc]["parent"] !== null){
+				$anc = $this->links[$anc]["parent"];
+				$allowed[$anc] = true;
+			}
+		}
+		foreach($this->pieces as $pieceIndex => $piece){
+			//decorations standing on, or placed inside of, their parent or true inside-chain ancestors
+			if(isset($allowed[$pieceIndex])){
 				continue;
 			}
 			$o = $piece["template"];
@@ -301,10 +319,6 @@ final class JigsawAssembler{
 				continue;
 			}
 			if(!$this->flat && ($child["y"] >= $piece["y"] + $o->sizeY || $child["y"] + $t->sizeY <= $piece["y"])){
-				continue;
-			}
-			//a piece placed inside of its parent may overlap the parent's ancestors too
-			if($inside && self::contains($piece, $parent["x"], $parent["y"], $parent["z"])){
 				continue;
 			}
 			return false;
