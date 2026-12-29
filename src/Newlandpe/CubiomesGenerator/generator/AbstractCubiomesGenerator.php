@@ -51,7 +51,7 @@ abstract class AbstractCubiomesGenerator extends Generator{
 		$this->dimension = $dimension;
 		$this->native = new WorldGenerator($seed, BlockStateMap::create(), $this->mcVersion, $dimension, $this->flags);
 		$this->source = $this->createStructureSource();
-		$this->placer = new StructurePlacer($this->native, $dimension);
+		$this->placer = new StructurePlacer($this->native, $dimension, $seed);
 		$this->treePlacer = ($dimension === \Cubiomes\DIM_OVERWORLD && TreeLibrary::get() !== null)
 			? new TreePlacer($this->native, $seed, Dimension::minY($dimension), Dimension::maxY($dimension))
 			: null;
@@ -65,6 +65,10 @@ abstract class AbstractCubiomesGenerator extends Generator{
 	}
 
 	public function generateChunk(ChunkManager $world, int $chunkX, int $chunkZ) : void{
+		$world->setChunk($chunkX, $chunkZ, $this->createChunk($chunkX, $chunkZ));
+	}
+
+	private function createChunk(int $chunkX, int $chunkZ) : Chunk{
 		[$blocks, $biomes] = $this->native->generateChunk($chunkX, $chunkZ);
 
 		$subChunks = [];
@@ -73,7 +77,7 @@ abstract class AbstractCubiomesGenerator extends Generator{
 			$isAir = count($palette) === 1 && $palette[0] === Block::EMPTY_STATE_ID;
 			$subChunks[$y] = new SubChunk(Block::EMPTY_STATE_ID, $isAir ? [] : [$layer], $biomes[$y]);
 		}
-		$world->setChunk($chunkX, $chunkZ, new Chunk($subChunks, false));
+		return new Chunk($subChunks, false);
 	}
 
 	public function populateChunk(ChunkManager $world, int $chunkX, int $chunkZ) : void{
@@ -167,5 +171,25 @@ abstract class AbstractCubiomesGenerator extends Generator{
 			}
 		}
 		return $pieces;
+	}
+
+	/**
+	 * Main-thread counterpart for the worker's block placement pass. PocketMine
+	 * uses a separate generator instance in each async worker, so entity metadata
+	 * from populateChunk() cannot be read by ChunkPopulateEvent.
+	 *
+	 * @param list<PlacedPiece> $pieces
+	 * @return list<array{x: float, y: float, z: float, lootTable: string, lootSeed: int}>
+	 */
+	public function calculateMineshaftMinecarts(int $chunkX, int $chunkZ, array $pieces) : array{
+		foreach($pieces as $piece){
+			if($piece->mineshaftData !== null){
+				$chunk = $this->createChunk($chunkX, $chunkZ);
+				$this->treePlacer?->populate($chunk, $chunkX, $chunkZ, $this->planner());
+				$this->vegetationPlacer?->populate($chunk, $chunkX, $chunkZ);
+				return $this->placer->place($chunk, $chunkX, $chunkZ, $pieces);
+			}
+		}
+		return [];
 	}
 }

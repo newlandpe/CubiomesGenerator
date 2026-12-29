@@ -43,6 +43,7 @@ final class JavaBlockFactory{
 		"end_stone_bricks" => "end_stone_bricks", "attached_melon_stem" => "melon_stem",
 		"attached_pumpkin_stem" => "pumpkin_stem", "kelp_plant" => "water", "seagrass" => "water",
 		"tall_seagrass" => "water", "bubble_column" => "water", "sea_grass" => "water",
+		"lapis_ore" => "lapis_lazuli_ore", "deepslate_lapis_ore" => "deepslate_lapis_lazuli_ore",
 		"dripstone_block" => "stone", "rooted_dirt" => "dirt", "suspicious_sand" => "sand",
 		"suspicious_gravel" => "gravel", "infested_stone" => "infested_stone",
 		"decorated_pot" => "flower_pot", "amethyst_block" => "amethyst",

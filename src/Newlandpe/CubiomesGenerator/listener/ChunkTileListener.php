@@ -16,9 +16,12 @@ use Newlandpe\CubiomesGenerator\structure\template\StructureLibrary;
 use pocketmine\block\tile\Barrel;
 use pocketmine\block\tile\Chest;
 use pocketmine\block\tile\Container;
+use pocketmine\entity\Entity;
+use pocketmine\entity\Location;
 use pocketmine\event\Listener;
 use pocketmine\event\world\ChunkPopulateEvent;
 use pocketmine\event\world\WorldUnloadEvent;
+use pocketmine\inventory\InventoryHolder;
 use pocketmine\world\Position;
 use pocketmine\world\World;
 use function crc32;
@@ -52,6 +55,19 @@ final class ChunkTileListener implements Listener{
 				if($tile instanceof Container){
 					$this->fillContainer($tile, $world, $bx, $by, $bz, $pieces);
 				}
+			}
+		}
+		$chestMinecartClass = "Newlandpe\\VanillaMinecarts\\entity\\ChestMinecart";
+		if(class_exists($chestMinecartClass)){
+			foreach($generator->calculateMineshaftMinecarts($x, $z, $pieces) as $spawn){
+				$minecart = new $chestMinecartClass(new Location($spawn["x"], $spawn["y"], $spawn["z"], $world, 0.0, 0.0));
+				if(!$minecart instanceof Entity){
+					continue;
+				}
+				if($minecart instanceof InventoryHolder){
+					LootPopulator::populateInventory($minecart->getInventory(), $spawn["lootTable"], $spawn["lootSeed"]);
+				}
+				$minecart->spawnToAll();
 			}
 		}
 		if($pieces !== []){

@@ -16,12 +16,13 @@ final class VanillaDecorationRandom extends Random{
 
 	private int $lo = 0;
 	private int $hi = 0;
+	private bool $chunkRandomSemantics = true;
 
 	public function __construct(int $worldSeed, int $chunkX, int $chunkZ, int $featureIndex, int $step){
 		parent::__construct(0);
 		$this->setSeed($worldSeed);
-		$a = $this->nextWorldgenLong() | 1;
-		$b = $this->nextWorldgenLong() | 1;
+		$a = $this->nextChunkLong() | 1;
+		$b = $this->nextChunkLong() | 1;
 		$blockX = $chunkX << 4;
 		$blockZ = $chunkZ << 4;
 		$decorationSeed = VanillaStructureRandom::addLong(
@@ -34,18 +35,21 @@ final class VanillaDecorationRandom extends Random{
 	/** Minecraft 1.21 RandomState#getOrCreateRandomFactory("worldgen_region_random").at(chunk origin). */
 	public static function forWorldGenRegion(int $worldSeed, int $chunkX, int $chunkZ) : self{
 		$root = new self(0, 0, 0, 0, 0);
+		$root->chunkRandomSemantics = false;
 		$root->setSeed($worldSeed);
-		$factoryLo = $root->nextLong();
-		$factoryHi = $root->nextLong();
+		$factoryLo = $root->nextRawLong();
+		$factoryHi = $root->nextRawLong();
 
 		$hash = hash("md5", "minecraft:worldgen_region_random", true);
 		$keyRandom = new self(0, 0, 0, 0, 0);
+		$keyRandom->chunkRandomSemantics = false;
 		$keyRandom->setState($factoryLo ^ self::readLongBigEndian($hash, 0), $factoryHi ^ self::readLongBigEndian($hash, 8));
-		$regionFactoryLo = $keyRandom->nextLong();
-		$regionFactoryHi = $keyRandom->nextLong();
+		$regionFactoryLo = $keyRandom->nextRawLong();
+		$regionFactoryHi = $keyRandom->nextRawLong();
 
 		$positionSeed = self::positionSeed($chunkX << 4, 0, $chunkZ << 4);
 		$region = new self(0, 0, 0, 0, 0);
+		$region->chunkRandomSemantics = false;
 		$region->setState($regionFactoryLo ^ $positionSeed, $regionFactoryHi);
 		return $region;
 	}
@@ -62,12 +66,24 @@ final class VanillaDecorationRandom extends Random{
 	}
 
 	public function nextInt() : int{
-		return self::signedInt32($this->nextLong() & 0xFFFFFFFF);
+		return $this->chunkRandomSemantics
+			? self::signedInt32($this->nextBits(32))
+			: self::signedInt32($this->nextRawLong() & 0xFFFFFFFF);
 	}
 
 	public function nextBoundedInt(int $bound) : int{
 		if($bound <= 0){
 			throw new InvalidArgumentException("Bound must be positive");
+		}
+		if($this->chunkRandomSemantics){
+			if(($bound & ($bound - 1)) === 0){
+				return intdiv($bound * $this->nextBits(31), 0x80000000);
+			}
+			do{
+				$bits = $this->nextBits(31);
+				$value = $bits % $bound;
+			}while($bits - $value + $bound - 1 >= 0x80000000);
+			return $value;
 		}
 		$threshold = ((-$bound) & 0xFFFFFFFF) % $bound;
 		do{
@@ -78,7 +94,7 @@ final class VanillaDecorationRandom extends Random{
 	}
 
 	public function nextFloat() : float{
-		return (($this->nextLong() >> 40) & 0xFFFFFF) / 16777216.0;
+		return $this->nextBits(24) / 16777216.0;
 	}
 
 	public function nextSignedFloat() : float{
@@ -86,16 +102,25 @@ final class VanillaDecorationRandom extends Random{
 	}
 
 	public function nextBoolean() : bool{
-		return ($this->nextLong() & 1) !== 0;
+		return $this->chunkRandomSemantics ? $this->nextBits(1) !== 0 : ($this->nextRawLong() & 1) !== 0;
 	}
 
-	private function nextWorldgenLong() : int{
-		$high = self::signedInt32(($this->nextLong() >> 32) & 0xFFFFFFFF);
-		$low = self::signedInt32(($this->nextLong() >> 32) & 0xFFFFFFFF);
+	/** One signed 64-bit worldgen draw, used by structure entity loot seeds. */
+	public function nextLongValue() : int{
+		return $this->chunkRandomSemantics ? $this->nextChunkLong() : $this->nextRawLong();
+	}
+
+	private function nextChunkLong() : int{
+		$high = self::signedInt32($this->nextBits(32));
+		$low = self::signedInt32($this->nextBits(32));
 		return VanillaStructureRandom::addLong($high << 32, $low);
 	}
 
-	private function nextLong() : int{
+	private function nextBits(int $bits) : int{
+		return ($this->nextRawLong() >> (64 - $bits)) & ((1 << $bits) - 1);
+	}
+
+	private function nextRawLong() : int{
 		$lo = $this->lo;
 		$hi = $this->hi;
 		$hiXor = $hi ^ $lo;

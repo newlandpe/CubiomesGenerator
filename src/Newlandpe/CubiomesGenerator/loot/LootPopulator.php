@@ -6,6 +6,7 @@ namespace Newlandpe\CubiomesGenerator\loot;
 
 use Newlandpe\CubiomesGenerator\structure\template\StructureLibrary;
 use pocketmine\block\tile\Container;
+use pocketmine\inventory\Inventory;
 use pocketmine\item\Item;
 use pocketmine\utils\Random;
 use function count;
@@ -30,7 +31,11 @@ final class LootPopulator{
 	}
 
 	public static function populate(Container $tile, string $lootTable, int $lootSeed) : void{
-		self::fill($tile, self::generateItems($lootTable, $lootSeed), $lootSeed);
+		self::populateInventory($tile->getInventory(), $lootTable, $lootSeed);
+	}
+
+	public static function populateInventory(Inventory $inventory, string $lootTable, int $lootSeed) : void{
+		self::fill($inventory, self::generateItems($lootTable, $lootSeed), $lootSeed);
 	}
 
 	/**
@@ -38,12 +43,11 @@ final class LootPopulator{
 	 *
 	 * @param list<Item> $items
 	 */
-	private static function fill(Container $tile, array $items, int $lootSeed) : void{
+	private static function fill(Inventory $inventory, array $items, int $lootSeed) : void{
 		if($items === []){
 			return;
 		}
 
-		$inventory = $tile->getInventory();
 		$size = $inventory->getSize();
 		if($size <= 0){
 			return;

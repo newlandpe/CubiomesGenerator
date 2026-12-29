@@ -27,18 +27,22 @@ final class StructurePlacer{
 	private readonly int $minY;
 	private readonly int $maxY;
 	private readonly TerrainAdapter $terrain;
+	private readonly MineshaftPiecePlacer $mineshaftPlacer;
 
 	public function __construct(
 		private readonly WorldGenerator $native,
-		int $dimension = \Cubiomes\DIM_OVERWORLD
+		int $dimension = \Cubiomes\DIM_OVERWORLD,
+		private readonly int $seed = 0
 	){
 		$this->minY = Dimension::minY($dimension);
 		$this->maxY = Dimension::maxY($dimension);
 		$this->terrain = new TerrainAdapter($native, $this->minY, $this->maxY);
+		$this->mineshaftPlacer = new MineshaftPiecePlacer($native);
 	}
 
 	/** @param list<PlacedPiece> $pieces */
-	public function place(Chunk $chunk, int $chunkX, int $chunkZ, array $pieces) : void{
+	/** @param list<PlacedPiece> $pieces @return list<array{x: float, y: float, z: float, lootTable: string, lootSeed: int}> */
+	public function place(Chunk $chunk, int $chunkX, int $chunkZ, array $pieces) : array{
 		$pieces = array_filter($pieces, static fn(PlacedPiece $p) => $p->intersectsChunk($chunkX, $chunkZ));
 		//pass 1: foundations and sloped beard mounds
 		foreach($pieces as $piece){
@@ -55,7 +59,24 @@ final class StructurePlacer{
 		$water = VanillaBlocks::WATER()->getStateId();
 		$planks = VanillaBlocks::OAK_PLANKS()->getStateId();
 		$wet = [];
+		$mineshaftRandoms = [];
+		$minecarts = [];
+		$hasMineshaft = false;
 		foreach($pieces as $piece){
+			if($piece->mineshaftData !== null){
+				$hasMineshaft = true;
+				$data = $piece->mineshaftData;
+				$key = (int) $data->mesa;
+				$mineshaftRandoms[$key] ??= new \Newlandpe\CubiomesGenerator\structure\VanillaDecorationRandom(
+					$this->seed,
+					$chunkX,
+					$chunkZ,
+					$data->mesa ? 2 : 1,
+					3
+				);
+				$this->mineshaftPlacer->place($chunk, $chunkX, $chunkZ, $piece, $mineshaftRandoms[$key], $minecarts);
+				continue;
+			}
 			$t = $piece->template;
 			foreach($t->blocks as $index => $id){
 				[$x, $y, $z] = $t->position($index);
@@ -90,6 +111,10 @@ final class StructurePlacer{
 		foreach($wet as $subY => $positions){
 			self::waterlog($chunk, $subY, $positions, $water);
 		}
+		if($hasMineshaft){
+			$this->mineshaftPlacer->finalizeChunk($chunk);
+		}
+		return $minecarts;
 	}
 
 	/** Coral and sea pickles die or leave a bubble of air without water in their own block. */

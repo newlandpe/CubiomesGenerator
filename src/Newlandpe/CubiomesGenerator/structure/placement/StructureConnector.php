@@ -19,6 +19,8 @@ use pocketmine\block\utils\WallConnectionType;
 use pocketmine\math\Facing;
 use pocketmine\world\World;
 use function count;
+use function max;
+use function min;
 
 /**
  * Recomputes neighbor-dependent block states (stair corners and fence, wall,
@@ -59,6 +61,33 @@ final class StructureConnector{
 
 		foreach($pieces as $piece){
 			if(($piece->flags & PlacedPiece::TERRAIN) !== 0 || !$piece->intersectsChunk($chunkX, $chunkZ)){
+				continue;
+			}
+			if($piece->mineshaftData !== null){
+				$minX = max($chunkX << 4, $piece->x);
+				$maxX = min(($chunkX << 4) + 15, $piece->x + $piece->template->sizeX - 1);
+				$minZ = max($chunkZ << 4, $piece->z);
+				$maxZ = min(($chunkZ << 4) + 15, $piece->z + $piece->template->sizeZ - 1);
+				$pieceMinY = max($minY, $piece->mineshaftData->minY);
+				$pieceMaxY = min($maxY, $piece->mineshaftData->maxY);
+				for($x = $minX; $x <= $maxX; ++$x){
+					for($z = $minZ; $z <= $maxZ; ++$z){
+						for($y = $pieceMinY; $y <= $pieceMaxY; ++$y){
+							if(!($world->getBlockAt($x, $y, $z) instanceof Fence)){
+								continue;
+							}
+							$targets["$x:$y:$z"] = [$x, $y, $z];
+							foreach([Facing::NORTH, Facing::EAST, Facing::SOUTH, Facing::WEST] as $face){
+								[$dx, , $dz] = Facing::OFFSET[$face];
+								$nx = $x + $dx;
+								$nz = $z + $dz;
+								if((($nx >> 4) !== $chunkX || ($nz >> 4) !== $chunkZ) && $world->isChunkLoaded($nx >> 4, $nz >> 4)){
+									$targets["$nx:$y:$nz"] = [$nx, $y, $nz];
+								}
+							}
+						}
+					}
+				}
 				continue;
 			}
 			$t = $piece->template;

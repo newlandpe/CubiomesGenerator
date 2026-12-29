@@ -37,7 +37,8 @@ final class PlacedPiece{
 		public readonly int $z,
 		public readonly int $flags = 0,
 		public readonly ?int $foundation = null, //block state ID
-		public readonly array $chestLoot = []
+		public readonly array $chestLoot = [],
+		public readonly ?MineshaftPieceData $mineshaftData = null
 	){}
 
 	public function intersectsChunk(int $chunkX, int $chunkZ) : bool{
