@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Newlandpe\CubiomesGenerator\structure\builder;
 
 use Newlandpe\CubiomesGenerator\structure\template\StructureTemplate;
+use Newlandpe\CubiomesGenerator\structure\template\BlockRotator;
 use pocketmine\block\Block;
 use function max;
 use function min;
@@ -124,6 +125,55 @@ final class PieceCanvas{
 			2 => $template,
 			default => $template->rotated(1),
 		};
+	}
+
+	/** Applies vanilla StructurePiece's direction-specific local-to-world mapping. */
+	public function toLegacyOrientation(int $direction) : StructureTemplate{
+		$direction &= 3;
+		$sizeX = ($direction & 1) === 0 ? $this->sizeX : $this->sizeZ;
+		$sizeZ = ($direction & 1) === 0 ? $this->sizeZ : $this->sizeX;
+		$transformState = static function(int $stateId) use ($direction) : int{
+			if($direction === 2 || $direction === 3){
+				$stateId = BlockRotator::mirrorStateId($stateId, false);
+			}
+			if($direction === 1 || $direction === 3){
+				$stateId = BlockRotator::rotateStateId($stateId, 1);
+			}
+			return $stateId;
+		};
+		$depth = $this->sizeZ;
+		$map = static fn(int $x, int $z) : array => match($direction){
+			0 => [$x, $depth - 1 - $z],
+			1 => [$z, $x],
+			2 => [$x, $z],
+			default => [$depth - 1 - $z, $x],
+		};
+		$blocks = [];
+		foreach($this->blocks as $index => $stateId){
+			$z = $index % $this->sizeZ;
+			$rest = intdiv($index, $this->sizeZ);
+			$x = intdiv($rest, $this->sizeY);
+			$y = $rest % $this->sizeY;
+			[$wx, $wz] = $map($x, $z);
+			$blocks[($wx * $this->sizeY + $y) * $sizeZ + $wz] = $transformState($stateId);
+		}
+		$tiles = [];
+		foreach($this->tiles as $index => $block){
+			$z = $index % $this->sizeZ;
+			$rest = intdiv($index, $this->sizeZ);
+			$x = intdiv($rest, $this->sizeY);
+			$y = $rest % $this->sizeY;
+			[$wx, $wz] = $map($x, $z);
+			$transformed = clone $block;
+			if($direction === 2 || $direction === 3){
+				$transformed = BlockRotator::mirror($transformed, false);
+			}
+			if($direction === 1 || $direction === 3){
+				$transformed = BlockRotator::rotate($transformed, 1);
+			}
+			$tiles[($wx * $this->sizeY + $y) * $sizeZ + $wz] = $transformed;
+		}
+		return new StructureTemplate($sizeX, $this->sizeY, $sizeZ, $blocks, $tiles);
 	}
 
 	/**

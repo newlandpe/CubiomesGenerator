@@ -38,12 +38,8 @@ use Newlandpe\CubiomesGenerator\structure\builder\VillageBuilder;
 use Newlandpe\CubiomesGenerator\structure\placement\PlacedPiece;
 use Newlandpe\CubiomesGenerator\structure\source\Features;
 use Newlandpe\CubiomesGenerator\structure\template\StructureLibrary;
-use pocketmine\utils\Random;
 use function array_key_first;
 use function count;
-use function hash;
-use function hexdec;
-use function substr;
 
 /**
  * Decides which pieces make up a structure and where they go. The result is a
@@ -87,8 +83,8 @@ final class StructurePlanner{
 			"buried_treasure" => new BuriedTreasureBuilder($native),
 			"desert_well" => new DesertWellBuilder($native),
 			"geode" => new GeodeBuilder($native),
-			"desert_pyramid" => new DesertPyramidBuilder($native),
-			"jungle_temple" => new JungleTempleBuilder($native),
+			"desert_pyramid" => new DesertPyramidBuilder($native, $seed),
+			"jungle_temple" => new JungleTempleBuilder($native, $seed),
 			"swamp_hut" => new SwampHutBuilder($native),
 			"monument" => new MonumentBuilder($native),
 			"mineshaft" => new MineshaftBuilder($native),
@@ -111,7 +107,8 @@ final class StructurePlanner{
 			if(count($this->cache) >= self::CACHE_SIZE){
 				unset($this->cache[array_key_first($this->cache)]);
 			}
-			$random = new Random((int) hexdec(substr(hash("xxh64", "$this->seed:$key"), 0, 8)) & 0x7fffffff);
+			$random = new VanillaStructureRandom();
+			$random->setLargeFeatureSeed($this->seed, $x >> 4, $z >> 4);
 			$builder = $this->builders[$type] ?? null;
 			$this->cache[$key] = $builder?->build(new StructureRequest($type, $x, $z, $structure), $random) ?? [];
 		}

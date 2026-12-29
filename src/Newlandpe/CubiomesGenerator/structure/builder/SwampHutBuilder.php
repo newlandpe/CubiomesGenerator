@@ -9,72 +9,102 @@ use Newlandpe\CubiomesGenerator\structure\placement\PlacedPiece;
 use pocketmine\block\Block;
 use pocketmine\block\VanillaBlocks;
 use pocketmine\utils\Random;
-use function max;
 
-/** Vanilla SwampHutPiece (7x5x9) with stilts, flat spruce stair-eave roof, interior props, and rotation. */
+/** Java 1.21.1 SwampHutPiece: scattered-feature dimensions are 7x7x9. */
 final class SwampHutBuilder extends ProceduralStructureBuilder{
 
 	public function build(StructureRequest $request, Random $random) : array{
 		$x = $request->x;
 		$z = $request->z;
-		$ground = max(self::SEA_LEVEL, $this->native->getSurfaceHeight($x + 3, $z + 4));
-		$rotation = $random->nextBoundedInt(4);
+		$orientation = $random->nextBoundedInt(4); // north, east, south, west
+		$sizeX = ($orientation & 1) === 0 ? 7 : 9;
+		$sizeZ = ($orientation & 1) === 0 ? 9 : 7;
+		$total = 0;
+		for($px = 0; $px < $sizeX; ++$px){
+			for($pz = 0; $pz < $sizeZ; ++$pz){
+				$total += $this->native->getSurfaceHeight($x + $px, $z + $pz) + 1;
+			}
+		}
+		$ground = intdiv($total, $sizeX * $sizeZ);
 
 		$spruce = self::state("minecraft:spruce_planks", VanillaBlocks::OAK_PLANKS());
-		$log = VanillaBlocks::OAK_LOG()->getStateId();
-		$fence = VanillaBlocks::OAK_FENCE()->getStateId();
-		$stairsSouth = self::state("minecraft:spruce_stairs", VanillaBlocks::OAK_PLANKS(), ["facing" => "south", "half" => "bottom"]);
-		$stairsNorth = self::state("minecraft:spruce_stairs", VanillaBlocks::OAK_PLANKS(), ["facing" => "north", "half" => "bottom"]);
-		$stairsEast = self::state("minecraft:spruce_stairs", VanillaBlocks::OAK_PLANKS(), ["facing" => "east", "half" => "bottom"]);
-		$stairsWest = self::state("minecraft:spruce_stairs", VanillaBlocks::OAK_PLANKS(), ["facing" => "west", "half" => "bottom"]);
+		$log = self::state("minecraft:oak_log", VanillaBlocks::OAK_LOG(), ["axis" => "y"]);
+		$fence = self::state("minecraft:oak_fence", VanillaBlocks::OAK_FENCE());
 		$air = Block::EMPTY_STATE_ID;
+		$stair = static fn(string $facing, string $shape = "straight") : int => self::state(
+			"minecraft:spruce_stairs",
+			VanillaBlocks::OAK_STAIRS(),
+			["facing" => $facing, "half" => "bottom", "shape" => $shape]
+		);
 
-		$c = new PieceCanvas(7, 5, 9);
-
-		// 4 oak log stilts (extended down to terrain by FOUNDATION flag)
-		foreach([[1, 2], [5, 2], [1, 7], [5, 7]] as [$lx, $lz]){
-			$c->fill($lx, 0, $lz, $lx, 3, $lz, $log);
-		}
-
-		// spruce floor and front porch entry step
+		$c = new PieceCanvas(7, 7, 9);
 		$c->fill(1, 1, 1, 5, 1, 7, $spruce);
 		$c->fill(2, 1, 0, 4, 1, 0, $spruce);
 
-		// hollow spruce walls preserving corner logs
-		$c->fillHollow(1, 2, 2, 5, 3, 7, $spruce, $air);
-		foreach([[1, 2], [5, 2], [1, 7], [5, 7]] as [$lx, $lz]){
-			$c->fill($lx, 2, $lz, $lx, 3, $lz, $log);
-		}
+		// Planks, doorway, rear wall and the two side walls from SwampHutPiece.
+		$c->fill(1, 2, 3, 1, 3, 6, $spruce);
+		$c->fill(5, 2, 3, 5, 3, 6, $spruce);
+		$c->fill(2, 2, 7, 4, 3, 7, $spruce);
+		$c->fill(2, 2, 2, 3, 3, 2, $spruce);
+		$c->set(1, 3, 4, $air);
+		$c->set(5, 3, 4, $air);
+		$c->set(5, 3, 5, $air);
 
-		// front doorway and windows (sides + back)
-		$c->fill(2, 2, 2, 2, 3, 2, $air);
-		$c->set(3, 3, 2, $air);
-		$c->set(1, 3, 4, $fence);
-		$c->set(5, 3, 4, $fence);
+		// Four oak-log corner posts continue below the hut floor. The short
+		// above-ground portions are part of the structure template itself.
+		foreach([[1, 2], [5, 2], [1, 7], [5, 7]] as [$lx, $lz]){
+			$c->fill($lx, 0, $lz, $lx, 3, $lz, $log);
+		}
+		$c->set(2, 3, 2, $fence);
 		$c->set(3, 3, 7, $fence);
-		// front porch corner fence posts (vanilla 1-block tall)
+		$c->set(1, 3, 5, self::state("minecraft:potted_red_mushroom", VanillaBlocks::FLOWER_POT()));
+		$c->set(3, 2, 6, VanillaBlocks::CRAFTING_TABLE()->getStateId());
+		$c->set(4, 2, 6, VanillaBlocks::CAULDRON()->getStateId());
 		$c->set(1, 2, 1, $fence);
 		$c->set(5, 2, 1, $fence);
 
-		// flat ceiling and sloped spruce stair eaves on all four sides
+		// Flat ceiling with the vanilla four-sided stair eave and corner shapes.
 		$c->fill(1, 4, 2, 5, 4, 7, $spruce);
-		$c->fill(0, 4, 1, 6, 4, 1, $stairsSouth);
-		$c->fill(0, 4, 8, 6, 4, 8, $stairsNorth);
-		$c->fill(0, 4, 2, 0, 4, 7, $stairsEast);
-		$c->fill(6, 4, 2, 6, 4, 7, $stairsWest);
+		$c->fill(0, 4, 1, 6, 4, 1, $stair("north"));
+		$c->fill(0, 4, 2, 0, 4, 7, $stair("east"));
+		$c->fill(6, 4, 2, 6, 4, 7, $stair("west"));
+		$c->fill(0, 4, 8, 6, 4, 8, $stair("south"));
+		$c->set(0, 4, 1, $stair("north", "outer_right"));
+		$c->set(6, 4, 1, $stair("north", "outer_left"));
+		$c->set(0, 4, 8, $stair("south", "outer_left"));
+		$c->set(6, 4, 8, $stair("south", "outer_right"));
 
-		// interior props: cauldron, crafting table, potted red mushroom
-		$c->set(4, 2, 6, VanillaBlocks::CAULDRON()->getStateId());
-		$c->set(3, 2, 6, VanillaBlocks::CRAFTING_TABLE()->getStateId());
-		$c->setTile(1, 3, 5, VanillaBlocks::FLOWER_POT()->setPlant(VanillaBlocks::RED_MUSHROOM()));
-
-		return [new PlacedPiece(
-			$c->toTemplate($rotation),
+		$pieces = [new PlacedPiece(
+			$c->toLegacyOrientation($orientation),
 			$x,
-			$ground - 1,
+			$ground,
 			$z,
-			PlacedPiece::CLEAR | PlacedPiece::FOUNDATION,
+			PlacedPiece::CLEAR,
 			$log
 		)];
+		$supportMinY = PHP_INT_MAX;
+		$supportHeights = [];
+		foreach([[1, 2], [5, 2], [1, 7], [5, 7]] as [$lx, $lz]){
+			[$wx, $wz] = match($orientation){
+				0 => [$x + $lx, $z + 8 - $lz],
+				1 => [$x + $lz, $z + $lx],
+				2 => [$x + $lx, $z + $lz],
+				default => [$x + 8 - $lz, $z + $lx],
+			};
+			$surface = $this->native->getSurfaceHeight($wx, $wz);
+			$supportHeights[] = [$lx, $lz, $surface + 1];
+			$supportMinY = min($supportMinY, $surface + 1);
+		}
+		$supportHeight = max(1, $ground - $supportMinY);
+		$supports = new PieceCanvas(7, $supportHeight, 9);
+		foreach($supportHeights as [$lx, $lz, $firstAir]){
+			for($worldY = $firstAir; $worldY < $ground; ++$worldY){
+				$supports->set($lx, $worldY - $supportMinY, $lz, $log);
+			}
+		}
+		if($supportMinY < $ground){
+			$pieces[] = new PlacedPiece($supports->toLegacyOrientation($orientation), $x, $supportMinY, $z);
+		}
+		return $pieces;
 	}
 }
