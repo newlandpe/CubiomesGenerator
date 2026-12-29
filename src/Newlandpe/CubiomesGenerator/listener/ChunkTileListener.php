@@ -46,7 +46,7 @@ final class ChunkTileListener implements Listener{
 				$world->setBlockAt($bx, $by, $bz, clone $block, false);
 				$tile = $world->getTileAt($bx, $by, $bz);
 				if($tile instanceof Container){
-					$this->fillContainer($tile, $world, $bx, $by, $bz, $pieces, $generator->getMcVersion());
+					$this->fillContainer($tile, $world, $bx, $by, $bz, $pieces);
 				}
 			}
 		}
@@ -56,7 +56,7 @@ final class ChunkTileListener implements Listener{
 	}
 
 	/** @param list<PlacedPiece> $pieces */
-	private function fillContainer(Container $tile, World $world, int $x, int $y, int $z, array $pieces, int $mcVersion) : void{
+	private function fillContainer(Container $tile, World $world, int $x, int $y, int $z, array $pieces) : void{
 		$presetItems = TileQuery::tileItemsAt($x, $y, $z, $pieces);
 		if($presetItems !== []){
 			$inventory = $tile->getInventory();
@@ -77,9 +77,9 @@ final class ChunkTileListener implements Listener{
 			$lootSeed = ($loot !== null && $loot["lootTable"] === $table)
 				? $loot["lootSeed"]
 				: crc32($world->getSeed() . ":$x:$y:$z");
-			LootPopulator::populate($tile, $table, $lootSeed, $mcVersion);
+			LootPopulator::populate($tile, $table, $lootSeed);
 		}elseif($loot !== null){
-			LootPopulator::populate($tile, $loot["lootTable"], $loot["lootSeed"], $mcVersion);
+			LootPopulator::populate($tile, $loot["lootTable"], $loot["lootSeed"]);
 		}
 	}
 
