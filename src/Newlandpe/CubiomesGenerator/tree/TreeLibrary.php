@@ -4,6 +4,9 @@ declare(strict_types=1);
 
 namespace Newlandpe\CubiomesGenerator\tree;
 
+use Newlandpe\CubiomesGenerator\vegetation\VegetationLibrary;
+use Newlandpe\CubiomesGenerator\worldgen\WorldgenFeatureLibrary;
+use function dirname;
 use function is_dir;
 use function is_file;
 use function preg_match;
@@ -29,6 +32,14 @@ final class TreeLibrary{
 		if($directory !== self::$directory){
 			self::$directory = $directory;
 			self::$instance = null;
+		}
+		if($directory !== null){
+			$worldgenDir = dirname($directory);
+			if(is_dir("$worldgenDir/placed_feature")){
+				WorldgenFeatureLibrary::setDirectory($worldgenDir);
+			}
+		}elseif(VegetationLibrary::get() === null){
+			WorldgenFeatureLibrary::setDirectory(null);
 		}
 	}
 

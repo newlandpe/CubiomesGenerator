@@ -150,6 +150,22 @@ final class BiomeCatalog{
 		"hell" => "nether_wastes",
 	];
 
+	/** @var array<int, string>|null */
+	private static ?array $idToName = null;
+
+	public static function nameForId(int $biomeId) : ?string{
+		if(self::$idToName === null){
+			self::$idToName = [];
+			foreach(self::BIOMES as $name => $entry){
+				$id = $entry["id"];
+				if(!isset(self::$idToName[$id]) || $entry["autocomplete"]){
+					self::$idToName[$id] = $name;
+				}
+			}
+		}
+		return self::$idToName[$biomeId] ?? null;
+	}
+
 	public static function normalize(string $input) : string{
 		$name = strtolower(trim($input));
 		if(str_starts_with($name, "minecraft:")){

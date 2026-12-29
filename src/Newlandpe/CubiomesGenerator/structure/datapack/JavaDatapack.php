@@ -77,6 +77,22 @@ final class JavaDatapack{
 			: null;
 	}
 
+	public function worldgenDirectory() : ?string{
+		return is_dir("$this->root/worldgen") ? "$this->root/worldgen" : null;
+	}
+
+	public function placedFeatureDirectory() : ?string{
+		return is_dir("$this->root/worldgen/placed_feature")
+			? "$this->root/worldgen/placed_feature"
+			: null;
+	}
+
+	public function biomeDirectory() : ?string{
+		return is_dir("$this->root/worldgen/biome")
+			? "$this->root/worldgen/biome"
+			: null;
+	}
+
 	/** @return array<string, mixed>|null */
 	public function structureConfig(string $name) : ?array{
 		$clean = self::stripNamespace($name);
