@@ -100,6 +100,10 @@ final class BlockStateApplier{
 				"double_wall" => BellAttachmentType::TWO_WALLS,
 				default => BellAttachmentType::FLOOR,
 			});
+			//Java's single_wall facing points toward the supporting wall; PocketMine checks opposite($facing)
+			if(($p["attachment"] ?? "") === "single_wall" && $horizontal){
+				$facing = Facing::opposite($facing);
+			}
 		}
 
 		if(($block instanceof Rail || $block instanceof StraightOnlyRail) && isset($p["shape"])){
@@ -119,6 +123,10 @@ final class BlockStateApplier{
 			if($shape !== null && ($block instanceof Rail || $shape <= BlockLegacyMetadata::RAIL_ASCENDING_SOUTH)){
 				$block->setShape($shape);
 			}
+		}
+		//Java's cocoa facing points toward the jungle log; PocketMine checks opposite($facing)
+		if($name === "cocoa" && $horizontal){
+			$facing = Facing::opposite($facing);
 		}
 		if($facing !== null && method_exists($block, "setFacing")){
 			try{

@@ -14,14 +14,13 @@ use pocketmine\block\StraightOnlyRail;
 use pocketmine\block\Vine;
 use pocketmine\block\Wall;
 use pocketmine\block\utils\LeverFacing;
-use pocketmine\block\utils\MultiAnyFacingTrait;
+use pocketmine\block\utils\MultiAnyFacing;
 use pocketmine\block\utils\StairShape;
 use pocketmine\block\utils\WallConnectionType;
 use pocketmine\data\bedrock\block\BlockLegacyMetadata;
 use pocketmine\math\Axis;
 use pocketmine\math\Facing;
 use function array_values;
-use function class_uses;
 use function method_exists;
 
 /** Turns blocks clockwise around the Y axis, whatever property holds their direction. */
@@ -75,8 +74,17 @@ final class BlockRotator{
 			foreach($connected as $face => $value){
 				$block->setConnectedAt($face, $value);
 			}
-		}elseif(($block instanceof Vine || isset((class_uses($block) ?: [])[MultiAnyFacingTrait::class]))
-			&& method_exists($block, "getFaces") && method_exists($block, "setFaces")){
+		}elseif($block instanceof Vine){
+			/** @var list<Facing::NORTH|Facing::EAST|Facing::SOUTH|Facing::WEST> $faces */
+			$faces = [];
+			foreach($block->getFaces() as $face){
+				$rotated = self::facing($face, $turns);
+				if($rotated === Facing::NORTH || $rotated === Facing::EAST || $rotated === Facing::SOUTH || $rotated === Facing::WEST){
+					$faces[] = $rotated;
+				}
+			}
+			$block->setFaces($faces);
+		}elseif($block instanceof MultiAnyFacing){
 			$faces = [];
 			foreach($block->getFaces() as $face){
 				$faces[] = self::facing($face, $turns);
@@ -105,13 +113,15 @@ final class BlockRotator{
 			if(is_int($facing)){
 				$block->setFacing(self::facing($facing, $turns));
 			}
-		}elseif(method_exists($block, "getRotation") && method_exists($block, "setRotation")){
-			$block->setRotation(($block->getRotation() + $turns * 4) % 16);
 		}elseif(method_exists($block, "getAxis") && method_exists($block, "setAxis")){
 			$axis = $block->getAxis();
 			if(($turns & 1) === 1 && $axis !== Axis::Y){
 				$block->setAxis($axis === Axis::X ? Axis::Z : Axis::X);
 			}
+		}
+		if(method_exists($block, "getRotation") && method_exists($block, "setRotation")
+			&& (!method_exists($block, "getFacing") || $block->getFacing() === Facing::UP)){
+			$block->setRotation(($block->getRotation() + $turns * 4) % 16);
 		}
 		return $block;
 	}
@@ -149,8 +159,17 @@ final class BlockRotator{
 			foreach($connected as $side => $value){
 				$block->setConnectedAt($side, $value);
 			}
-		}elseif(($block instanceof Vine || isset((class_uses($block) ?: [])[MultiAnyFacingTrait::class]))
-			&& method_exists($block, "getFaces") && method_exists($block, "setFaces")){
+		}elseif($block instanceof Vine){
+			/** @var list<Facing::NORTH|Facing::EAST|Facing::SOUTH|Facing::WEST> $faces */
+			$faces = [];
+			foreach($block->getFaces() as $side){
+				$mirrored = $face($side);
+				if($mirrored === Facing::NORTH || $mirrored === Facing::EAST || $mirrored === Facing::SOUTH || $mirrored === Facing::WEST){
+					$faces[] = $mirrored;
+				}
+			}
+			$block->setFaces($faces);
+		}elseif($block instanceof MultiAnyFacing){
 			$block->setFaces(array_map($face, array_values($block->getFaces())));
 		}elseif($block instanceof Rail || $block instanceof StraightOnlyRail){
 			$shape = $block->getShape();
@@ -177,7 +196,9 @@ final class BlockRotator{
 			if(is_int($facing)){
 				$block->setFacing($face($facing));
 			}
-		}elseif(method_exists($block, "getRotation") && method_exists($block, "setRotation")){
+		}
+		if(method_exists($block, "getRotation") && method_exists($block, "setRotation")
+			&& (!method_exists($block, "getFacing") || $block->getFacing() === Facing::UP)){
 			$block->setRotation((($flipX ? 16 : 8) - $block->getRotation() + 16) % 16);
 		}
 		//left and right change places

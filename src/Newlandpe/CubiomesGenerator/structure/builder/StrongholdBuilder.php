@@ -238,10 +238,10 @@ final class StrongholdBuilder extends ProceduralStructureBuilder{
 					$c->fill(3, 5, 4, 3, 5, 8, $fence);
 					$c->fill($w - 4, 5, 4, $w - 4, 5, 8, $fence);
 					// Stairs up from entrance landing to side galleries
-					$c->set(3, 3, 2, $stoneStairsNorth);
-					$c->set(3, 4, 3, $stoneStairsNorth);
-					$c->set($w - 4, 3, 2, $stoneStairsNorth);
-					$c->set($w - 4, 4, 3, $stoneStairsNorth);
+					$c->set(3, 3, 2, $stoneStairsSouth);
+					$c->set(3, 4, 3, $stoneStairsSouth);
+					$c->set($w - 4, 3, 2, $stoneStairsSouth);
+					$c->set($w - 4, 4, 3, $stoneStairsSouth);
 					// Side exits from cubiomes additionalData bits 0..3
 					$data = $p["additionalData"];
 					if(($data & (1 << 0)) !== 0){

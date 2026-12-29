@@ -31,8 +31,7 @@ final class JungleTempleBuilder extends ProceduralStructureBuilder{
 		$mossy = self::state("minecraft:mossy_cobblestone", VanillaBlocks::COBBLESTONE());
 		$chiseled = self::state("minecraft:chiseled_stone_bricks", VanillaBlocks::COBBLESTONE());
 		$stairsSouth = self::state("minecraft:cobblestone_stairs", VanillaBlocks::COBBLESTONE(), ["facing" => "south", "half" => "bottom"]);
-		$stairsNorth = self::state("minecraft:cobblestone_stairs", VanillaBlocks::COBBLESTONE(), ["facing" => "north", "half" => "bottom"]);
-		$stairsEast = self::state("minecraft:cobblestone_stairs", VanillaBlocks::COBBLESTONE(), ["facing" => "east", "half" => "bottom"]);
+		$stairsWest = self::state("minecraft:cobblestone_stairs", VanillaBlocks::COBBLESTONE(), ["facing" => "west", "half" => "bottom"]);
 		$wire = self::state("minecraft:redstone_wire", VanillaBlocks::AIR());
 		$repeater = self::state("minecraft:repeater", VanillaBlocks::AIR(), ["facing" => "east", "delay" => "1"]);
 		$tripwire = self::state("minecraft:tripwire", VanillaBlocks::AIR());
@@ -91,14 +90,14 @@ final class JungleTempleBuilder extends ProceduralStructureBuilder{
 		// interior staircase ascending from main floor to second tier (east side)
 		for($i = 0; $i < 4; ++$i){
 			$c->fill(9, $floorY + 1 + $i, 4 + $i, 10, $floorY + 3 + $i, 4 + $i, $air);
-			$c->set(9, $floorY + 1 + $i, 4 + $i, $stairsNorth);
-			$c->set(10, $floorY + 1 + $i, 4 + $i, $stairsNorth);
+			$c->set(9, $floorY + 1 + $i, 4 + $i, $stairsSouth);
+			$c->set(10, $floorY + 1 + $i, 4 + $i, $stairsSouth);
 		}
 
 		// interior staircase descending to basement (west-south side)
 		for($i = 0; $i < 4; ++$i){
 			$c->fill(1 + $i, $floorY - $i, 11, 1 + $i, $floorY + 2, 12, $air);
-			$c->set(1 + $i, $floorY - $i, 11, $stairsEast);
+			$c->set(1 + $i, $floorY - $i, 11, $stairsWest);
 		}
 
 		// basement trap corridor partition wall
