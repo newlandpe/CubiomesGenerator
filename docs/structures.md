@@ -50,18 +50,18 @@ Expected layout:
 
 ```text
 plugin_data/CubiomesGenerator/datapack/
-└── data/
-    └── minecraft/
-        ├── loot_table/
-        ├── structure/
-        ├── tags/
-        └── worldgen/
-            ├── biome/
-            ├── configured_feature/
-            ├── placed_feature/
-            ├── processor_list/
-            ├── structure/
-            └── template_pool/
+\-- data/
+    \-- minecraft/
+        +-- loot_table/
+        +-- structure/
+        +-- tags/
+        \-- worldgen/
+            +-- biome/
+            +-- configured_feature/
+            +-- placed_feature/
+            +-- processor_list/
+            +-- structure/
+            \-- template_pool/
 ```
 
 Restart the server after installing the datapack.
