@@ -21,6 +21,7 @@ use Newlandpe\CubiomesGenerator\generator\CubiomesNetherGenerator;
 use Newlandpe\CubiomesGenerator\generator\CubiomesWorldGenerator;
 use Newlandpe\CubiomesGenerator\structure\template\BlockRotator;
 use Newlandpe\CubiomesGenerator\block\JavaBlockTranslator;
+use Newlandpe\CubiomesGenerator\loot\JavaLootTable;
 use Newlandpe\CubiomesGenerator\loot\LootPopulator;
 use Newlandpe\CubiomesGenerator\structure\placement\PlacedPiece;
 use Newlandpe\CubiomesGenerator\structure\template\StructureLibrary;
@@ -223,17 +224,27 @@ check($slimeMismatch === 0, "slime chunks are deterministic across 10x10 grid");
 check($slimeTrue > 0 && $slimeFalse > 0, "slime chunks mix true ($slimeTrue) and false ($slimeFalse)");
 
 echo "-- LootPopulator\n";
-foreach([
-	"chests/desert_pyramid",
-	"chests/buried_treasure",
-	"chests/end_city_treasure",
-	"chests/nether_bridge",
-	"chests/trial_chambers/reward_common",
-] as $table){
-	$items = LootPopulator::generateItems($table, 123456789, \Cubiomes\MC_1_21);
-	check($items !== [] && $items[0] instanceof pocketmine\item\Item, "$table produces " . count($items) . " item(s)");
-}
-check(LootPopulator::generateItems("chests/does_not_exist", 12345, \Cubiomes\MC_1_21) === [], "unknown loot table returns empty list");
+check(LootPopulator::generateItems("chests/does_not_exist", 12345) === [], "unknown loot table returns empty list");
+check(LootPopulator::generateItems("chests/desert_pyramid", 123456789) === [], "returns empty list without datapack");
+$inlineTable = [
+	"pools" => [[
+		"rolls" => 1,
+		"entries" => [[
+			"type" => "minecraft:item",
+			"name" => "minecraft:emerald",
+			"functions" => [[
+				"function" => "minecraft:set_count",
+				"count" => ["type" => "minecraft:uniform", "min" => 2, "max" => 5],
+			]],
+		]],
+	]],
+];
+$inlineA = JavaLootTable::generate($inlineTable, new \pocketmine\utils\Random(12345));
+$inlineB = JavaLootTable::generate($inlineTable, new \pocketmine\utils\Random(12345));
+check(count($inlineA) === 1 && $inlineA[0] instanceof pocketmine\item\Item && $inlineA[0]->getCount() >= 2 && $inlineA[0]->getCount() <= 5,
+	"JavaLootTable rolls inline table with set_count");
+check(count($inlineB) === 1 && $inlineA[0]->equalsExact($inlineB[0]),
+	"JavaLootTable generation is deterministic");
 
 echo "-- Preset container items\n";
 $brewRoot = CompoundTag::create()
@@ -2679,7 +2690,7 @@ if($dpLootDir !== null && is_dir("$dpLootDir/chests")){
 		$rel = substr($lf, strlen($dpLootDir) + 1, -5);
 		$got = [];
 		for($s = 1; $s <= 10; ++$s){
-			$got = LootPopulator::generateItems($rel, $s * 7919, \Cubiomes\MC_1_21);
+			$got = LootPopulator::generateItems($rel, $s * 7919);
 			if($got !== []){
 				break;
 			}
@@ -2694,6 +2705,10 @@ if($dpLootDir !== null && is_dir("$dpLootDir/chests")){
 		"Java chest loot tables rolled $lootOk/" . count($lootFiles) . ($lootBad !== [] ? " (empty: " . implode(",", $lootBad) . ")" : ""));
 
 	foreach([
+		"chests/desert_pyramid",
+		"chests/buried_treasure",
+		"chests/end_city_treasure",
+		"chests/nether_bridge",
 		"chests/village/village_weaponsmith",
 		"chests/ancient_city",
 		"chests/woodland_mansion",
@@ -2701,8 +2716,12 @@ if($dpLootDir !== null && is_dir("$dpLootDir/chests")){
 		"chests/trial_chambers/reward_common",
 		"chests/trial_chambers/supply",
 	] as $reqTable){
-		check(LootPopulator::generateItems($reqTable, 42, \Cubiomes\MC_1_21) !== [], "$reqTable produces items via datapack");
+		$reqItems = LootPopulator::generateItems($reqTable, 42);
+		check($reqItems !== [] && $reqItems[0] instanceof pocketmine\item\Item, "$reqTable produces items via datapack");
 	}
+	$detA = array_map(static fn(pocketmine\item\Item $i) : array => [$i->getTypeId(), $i->getCount()], LootPopulator::generateItems("chests/desert_pyramid", 123456789));
+	$detB = array_map(static fn(pocketmine\item\Item $i) : array => [$i->getTypeId(), $i->getCount()], LootPopulator::generateItems("chests/desert_pyramid", 123456789));
+	check($detA !== [] && $detA === $detB, "datapack loot generation is deterministic");
 
 	$mansionRoom = StructureLibrary::get()?->template("woodland_mansion/1x1_a4");
 	check($mansionRoom !== null && in_array("chests/woodland_mansion", $mansionRoom->lootTables, true),
