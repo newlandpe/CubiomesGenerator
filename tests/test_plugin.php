@@ -2669,4 +2669,44 @@ if($cfDir !== null){
 	VegetationLibrary::setDirectory(null);
 }
 
+$dpLootDir = StructureLibrary::get()?->datapack()?->lootTableDirectory();
+if($dpLootDir !== null && is_dir("$dpLootDir/chests")){
+	echo "-- Java 1.21 datapack chest loot tables\n";
+	$lootFiles = array_merge(glob("$dpLootDir/chests/*.json") ?: [], glob("$dpLootDir/chests/*/*.json") ?: []);
+	$lootOk = 0;
+	$lootBad = [];
+	foreach($lootFiles as $lf){
+		$rel = substr($lf, strlen($dpLootDir) + 1, -5);
+		$got = [];
+		for($s = 1; $s <= 10; ++$s){
+			$got = LootPopulator::generateItems($rel, $s * 7919, \Cubiomes\MC_1_21);
+			if($got !== []){
+				break;
+			}
+		}
+		if($got !== []){
+			++$lootOk;
+		}else{
+			$lootBad[] = $rel;
+		}
+	}
+	check($lootBad === [] && $lootOk === count($lootFiles),
+		"Java chest loot tables rolled $lootOk/" . count($lootFiles) . ($lootBad !== [] ? " (empty: " . implode(",", $lootBad) . ")" : ""));
+
+	foreach([
+		"chests/village/village_weaponsmith",
+		"chests/ancient_city",
+		"chests/woodland_mansion",
+		"chests/bastion_treasure",
+		"chests/trial_chambers/reward_common",
+		"chests/trial_chambers/supply",
+	] as $reqTable){
+		check(LootPopulator::generateItems($reqTable, 42, \Cubiomes\MC_1_21) !== [], "$reqTable produces items via datapack");
+	}
+
+	$mansionRoom = StructureLibrary::get()?->template("woodland_mansion/1x1_a4");
+	check($mansionRoom !== null && in_array("chests/woodland_mansion", $mansionRoom->lootTables, true),
+		"woodland_mansion/1x1_a4 chest carries chests/woodland_mansion loot table");
+}
+
 finish();
