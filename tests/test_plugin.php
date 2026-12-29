@@ -31,8 +31,9 @@ use Newlandpe\CubiomesGenerator\structure\template\TemplateException;
 use Newlandpe\CubiomesGenerator\structure\template\TemplateLoader;
 use Newlandpe\CubiomesGenerator\generator\GeneratorPreset;
 use Newlandpe\CubiomesGenerator\structure\placement\TileQuery;
-use Newlandpe\CubiomesGenerator\tree\BdsTreeGenerator;
-use Newlandpe\CubiomesGenerator\tree\BdsTreeLoader;
+use Newlandpe\CubiomesGenerator\tree\JavaTreeGenerator;
+use Newlandpe\CubiomesGenerator\tree\JavaTreeLoader;
+use Newlandpe\CubiomesGenerator\tree\TreeLibrary;
 use Newlandpe\CubiomesGenerator\tree\TreePlacer;
 use pocketmine\block\Block;
 use pocketmine\block\Rail;
@@ -438,46 +439,62 @@ check($slimeGen->checkForBiomes(-32, -32, 64, 64, [$originBiome], [], [], 4, 16)
 check($slimeGen->getBiomeCenters(-64, -64, 128, 128, $originBiome, 1, 1, 8) !== [], "getBiomeCenters returns centers");
 check(is_float(\Cubiomes\WorldGenerator::isQuadBase("swamp_hut", 12345)), "isQuadBase returns float");
 
-echo "-- BDS tree features\n";
-$stripped = BdsTreeLoader::stripJsonComments("{\"url\":\"https://example.com//ok\" // trailing comment\n}\n");
-$decodedStripped = json_decode($stripped, true);
-check(is_array($decodedStripped) && $decodedStripped["url"] === "https://example.com//ok",
-	"stripJsonComments strips // comments without corrupting strings");
-
+echo "-- Java datapack tree features\n";
 $syntheticTreeJson = <<<'JSON'
 {
-  "format_version": "1.13.0",
-  // oak tree with omitted default block state properties
-  "minecraft:tree_feature": {
-    "description": {
-      "identifier": "minecraft:test_oak_tree_feature"
+  "type": "minecraft:tree",
+  "config": {
+    "decorators": [],
+    "dirt_provider": {
+      "type": "minecraft:simple_state_provider",
+      "state": { "Name": "minecraft:dirt" }
     },
-    "base_block": "minecraft:dirt",
-    "trunk": {
-      "trunk_height": { "range_min": 4, "range_max": 6 },
-      "trunk_block": { "name": "minecraft:oak_log" }
+    "foliage_placer": {
+      "type": "minecraft:blob_foliage_placer",
+      "height": 3,
+      "offset": 0,
+      "radius": 2
     },
-    "canopy": {
-      "canopy_offset": { "min": -3, "max": 0 },
-      "leaf_block": { "name": "minecraft:oak_leaves" }
+    "foliage_provider": {
+      "type": "minecraft:simple_state_provider",
+      "state": {
+        "Name": "minecraft:oak_leaves",
+        "Properties": { "distance": "7", "persistent": "false", "waterlogged": "false" }
+      }
+    },
+    "force_dirt": false,
+    "ignore_vines": true,
+    "trunk_placer": {
+      "type": "minecraft:straight_trunk_placer",
+      "base_height": 4,
+      "height_rand_a": 2,
+      "height_rand_b": 0
+    },
+    "trunk_provider": {
+      "type": "minecraft:simple_state_provider",
+      "state": {
+        "Name": "minecraft:oak_log",
+        "Properties": { "axis": "y" }
+      }
     }
   }
 }
 JSON;
-$syntheticTree = BdsTreeLoader::parse($syntheticTreeJson);
-check($syntheticTree !== null && $syntheticTree->id === "minecraft:test_oak_tree_feature"
-	&& $syntheticTree->trunkType === "trunk" && $syntheticTree->canopyType === "canopy"
-	&& $syntheticTree->leafStates !== [] && $syntheticTree->baseState !== null,
-	"BdsTreeLoader resolves omitted pillar_axis and persistent_bit defaults");
+$syntheticTree = JavaTreeLoader::parse($syntheticTreeJson, "oak");
+check($syntheticTree !== null && $syntheticTree->id === "oak"
+	&& $syntheticTree->trunkType === "straight_trunk_placer" && $syntheticTree->foliageType === "blob_foliage_placer"
+	&& $syntheticTree->foliageStates !== [] && $syntheticTree->dirtState !== null,
+	"JavaTreeLoader parses minecraft:tree configured_feature");
 
-check(TreePlacer::chooseTree(4, 100, 50) === "oak_tree_feature"
-	&& TreePlacer::chooseTree(178, 100, 10) === "mountain_pine_tree_feature"
-	&& TreePlacer::chooseTree(184, 100, 5) === "tall_mangrove_tree_feature"
-	&& TreePlacer::chooseTree(185, 100, 0) === "cherry_tree_feature"
-	&& TreePlacer::chooseTree(186, 100, 0) === "pale_oak_tree_feature"
-	&& TreePlacer::chooseTree(177, 1, 10) === "birch_tree_feature"
+check(TreePlacer::chooseTree(4, 100, 50) === "oak"
+	&& TreePlacer::chooseTree(21, 100, 5) === "mega_jungle_tree"
+	&& TreePlacer::chooseTree(178, 100, 10) === "pine"
+	&& TreePlacer::chooseTree(184, 100, 5) === "tall_mangrove"
+	&& TreePlacer::chooseTree(185, 100, 0) === "cherry"
+	&& TreePlacer::chooseTree(186, 100, 0) === "pale_oak"
+	&& TreePlacer::chooseTree(177, 1, 10) === "birch"
 	&& TreePlacer::chooseTree(2, 0, 0) === null,
-	"TreePlacer::chooseTree maps Java biome IDs accurately");
+	"TreePlacer::chooseTree maps Java biome IDs to configured_feature names");
 
 $makeEmptyChunk = static function() : pocketmine\world\format\Chunk{
 	$subs = [];
@@ -500,44 +517,227 @@ $countNonEmpty = static function(pocketmine\world\format\Chunk $chunk) : int{
 	return $n;
 };
 if($syntheticTree !== null){
-	$treeGen = new BdsTreeGenerator();
+	$treeGen = new JavaTreeGenerator();
 	$cA = $makeEmptyChunk();
 	$cB = $makeEmptyChunk();
 	$treeGen->generate($syntheticTree, new pocketmine\utils\Random(42), $cA, 0, 0, 15, 63, 8, -64, 319);
 	$treeGen->generate($syntheticTree, new pocketmine\utils\Random(42), $cB, 1, 0, 15, 63, 8, -64, 319);
-	check($countNonEmpty($cA) > 0 && $countNonEmpty($cB) > 0, "synthetic BDS tree crosses chunk border cleanly");
+	check($countNonEmpty($cA) > 0 && $countNonEmpty($cB) > 0, "synthetic Java tree crosses chunk border cleanly");
 	$cARepeat = $makeEmptyChunk();
 	$treeGen->generate($syntheticTree, new pocketmine\utils\Random(42), $cARepeat, 0, 0, 15, 63, 8, -64, 319);
-	check($countNonEmpty($cA) === $countNonEmpty($cARepeat), "BDS tree generation is deterministic");
+	check($countNonEmpty($cA) === $countNonEmpty($cARepeat), "Java tree generation is deterministic");
 }
 
-$featuresDir = $argv[2] ?? __DIR__ . "/../features";
-if(is_dir($featuresDir)){
-	$treeGen = new BdsTreeGenerator();
-	$treeCount = $treeZero = 0;
+$cfCandidates = [];
+if(isset($argv[2]) && is_dir($argv[2])){
+	$cfCandidates[] = $argv[2];
+}
+if(isset($argv[1]) && is_dir($argv[1])){
+	$cfCandidates[] = dirname($argv[1]) . "/worldgen/configured_feature";
+}
+$cfCandidates[] = "/home/serhii/Development/Minecraft/mcmeta-1.21-data/data/minecraft/worldgen/configured_feature";
+$cfDir = null;
+foreach($cfCandidates as $cand){
+	if(is_dir($cand)){
+		$cfDir = $cand;
+		break;
+	}
+}
+if($cfDir !== null){
+	$treeGen = new JavaTreeGenerator();
+	$treeCount = $treeFail = $treeZero = 0;
 	$parsedByName = [];
-	foreach(glob("$featuresDir/*.json") ?: [] as $fPath){
+	$reg = RuntimeBlockStateRegistry::getInstance();
+	foreach(glob("$cfDir/*.json") ?: [] as $fPath){
 		$raw = file_get_contents($fPath);
 		if($raw === false){
 			continue;
 		}
-		$decoded = json_decode(BdsTreeLoader::stripJsonComments($raw), true);
-		if(!is_array($decoded) || !isset($decoded["minecraft:tree_feature"])){
+		$decoded = json_decode($raw, true);
+		if(!is_array($decoded) || ($decoded["type"] ?? null) !== "minecraft:tree"){
 			continue;
 		}
-		$feat = BdsTreeLoader::parse($raw);
+		$name = basename($fPath, ".json");
+		$feat = JavaTreeLoader::parse($raw, $name);
 		if($feat === null){
+			++$treeFail;
 			continue;
 		}
 		++$treeCount;
-		$parsedByName[basename($fPath)] = $feat;
+		$parsedByName[$name] = $feat;
 		$tc = $makeEmptyChunk();
+		$tc->setBlockStateId(8, 63, 8, VanillaBlocks::GRASS()->getStateId());
 		$treeGen->generate($feat, new pocketmine\utils\Random(12345), $tc, 0, 0, 8, 63, 8, -64, 319);
-		if($countNonEmpty($tc) === 0){
+		if($countNonEmpty($tc) <= 1){
 			++$treeZero;
 		}
 	}
-	check($treeCount >= 30 && $treeZero === 0, "BDS features dir generated $treeCount tree features ($treeZero empty)");
+	check($treeCount === 31 && $treeFail === 0 && $treeZero === 0, "Java configured_feature generated $treeCount/31 tree features (fail=$treeFail empty=$treeZero)");
+
+	// Mega jungle tree: tall 2x2 jungle trunk (>= 10), leaves, and vines
+	if(isset($parsedByName["mega_jungle_tree"])){
+		$mc = $makeEmptyChunk();
+		$treeGen->generate($parsedByName["mega_jungle_tree"], new pocketmine\utils\Random(7), $mc, 0, 0, 8, 63, 8, -64, 319);
+		$jungleLogType = VanillaBlocks::JUNGLE_LOG()->getTypeId();
+		$jungleLeafType = VanillaBlocks::JUNGLE_LEAVES()->getTypeId();
+		$vineType = VanillaBlocks::VINES()->getTypeId();
+		$trunkH = 0;
+		$leaves = $vines = 0;
+		for($y = 64; $y < 120; ++$y){
+			$allFour = true;
+			foreach([[8, 8], [9, 8], [8, 9], [9, 9]] as [$tx, $tz]){
+				if($reg->fromStateId($mc->getBlockStateId($tx, $y, $tz))->getTypeId() !== $jungleLogType){
+					$allFour = false;
+					break;
+				}
+			}
+			if($allFour){
+				++$trunkH;
+			}
+		}
+		for($x = 0; $x < 16; ++$x){
+			for($z = 0; $z < 16; ++$z){
+				for($y = 60; $y < 120; ++$y){
+					$tid = $reg->fromStateId($mc->getBlockStateId($x, $y, $z))->getTypeId();
+					if($tid === $jungleLeafType) ++$leaves;
+					elseif($tid === $vineType) ++$vines;
+				}
+			}
+		}
+		check($trunkH >= 10 && $leaves > 20 && $vines > 0, "mega_jungle_tree has 2x2 trunk height=$trunkH leaves=$leaves vines=$vines");
+	}
+
+	// Mega spruce: 2x2 spruce trunk + podzol alter_ground
+	if(isset($parsedByName["mega_spruce"])){
+		$sc = $makeEmptyChunk();
+		$grassId = VanillaBlocks::GRASS()->getStateId();
+		for($x = 0; $x < 16; ++$x){
+			for($z = 0; $z < 16; ++$z){
+				$sc->setBlockStateId($x, 63, $z, $grassId);
+			}
+		}
+		$treeGen->generate($parsedByName["mega_spruce"], new pocketmine\utils\Random(9), $sc, 0, 0, 8, 63, 8, -64, 319);
+		$spruceLogType = VanillaBlocks::SPRUCE_LOG()->getTypeId();
+		$podzolType = VanillaBlocks::PODZOL()->getTypeId();
+		$spruceH = $podzolCount = 0;
+		for($y = 64; $y < 120; ++$y){
+			$allFour = true;
+			foreach([[8, 8], [9, 8], [8, 9], [9, 9]] as [$tx, $tz]){
+				if($reg->fromStateId($sc->getBlockStateId($tx, $y, $tz))->getTypeId() !== $spruceLogType){
+					$allFour = false;
+					break;
+				}
+			}
+			if($allFour) ++$spruceH;
+		}
+		for($x = 0; $x < 16; ++$x){
+			for($z = 0; $z < 16; ++$z){
+				if($reg->fromStateId($sc->getBlockStateId($x, 63, $z))->getTypeId() === $podzolType){
+					++$podzolCount;
+				}
+			}
+		}
+		check($spruceH >= 10 && $podzolCount > 0, "mega_spruce has 2x2 trunk height=$spruceH podzol=$podzolCount");
+	}
+
+	// Jungle tree: cocoa pods attached to jungle logs
+	if(isset($parsedByName["jungle_tree"])){
+		$cocoaType = VanillaBlocks::COCOA_POD()->getTypeId();
+		$jungleLogType = VanillaBlocks::JUNGLE_LOG()->getTypeId();
+		$cocoaTotal = $cocoaAttached = 0;
+		for($seedTry = 1; $seedTry <= 20; ++$seedTry){
+			$jc = $makeEmptyChunk();
+			$treeGen->generate($parsedByName["jungle_tree"], new pocketmine\utils\Random($seedTry), $jc, 0, 0, 8, 63, 8, -64, 319);
+			for($x = 1; $x < 15; ++$x){
+				for($z = 1; $z < 15; ++$z){
+					for($y = 64; $y < 80; ++$y){
+						$blk = $reg->fromStateId($jc->getBlockStateId($x, $y, $z));
+						if($blk->getTypeId() === $cocoaType && $blk instanceof pocketmine\block\CocoaBlock){
+							++$cocoaTotal;
+							$opp = pocketmine\math\Facing::opposite($blk->getFacing());
+							[$odx, $odz] = match($opp){
+								pocketmine\math\Facing::NORTH => [0, -1],
+								pocketmine\math\Facing::EAST => [1, 0],
+								pocketmine\math\Facing::SOUTH => [0, 1],
+								pocketmine\math\Facing::WEST => [-1, 0],
+								default => [0, 0],
+							};
+							if($reg->fromStateId($jc->getBlockStateId($x + $odx, $y, $z + $odz))->getTypeId() === $jungleLogType){
+								++$cocoaAttached;
+							}
+						}
+					}
+				}
+			}
+		}
+		check($cocoaTotal > 0 && $cocoaTotal === $cocoaAttached, "jungle_tree cocoa pods are attached ($cocoaAttached/$cocoaTotal)");
+	}
+
+	// Real jungle 3x3 determinism + 2x2 mega jungle check + C vs Java ms/chunk benchmark
+	$jungleNative = new \Cubiomes\WorldGenerator(913997947, blockMap(), \Cubiomes\MC_1_21, \Cubiomes\DIM_OVERWORLD);
+	$jungleLoc = \Newlandpe\CubiomesGenerator\locate\BiomeLocator::locate($jungleNative, \Cubiomes\DIM_OVERWORLD, "jungle", 0, 0);
+	if($jungleLoc !== null){
+		$jcx0 = $jungleLoc->x >> 4;
+		$jcz0 = $jungleLoc->z >> 4;
+		$jCoords = [];
+		for($dx = -2; $dx <= 2; ++$dx){
+			for($dz = -2; $dz <= 2; ++$dz){
+				$jCoords[] = [$jcx0 + $dx, $jcz0 + $dz];
+			}
+		}
+		$runJungle = static function(array $coords, ?string $treeDir) : array{
+			TreeLibrary::setDirectory($treeDir);
+			$gen = new CubiomesWorldGenerator(913997947, "");
+			$w = new pocketmine\world\SimpleChunkManager(-64, 320);
+			$t0 = hrtime(true);
+			foreach($coords as [$cx, $cz]){
+				$gen->generateChunk($w, $cx, $cz);
+				$gen->populateChunk($w, $cx, $cz);
+			}
+			$ms = (hrtime(true) - $t0) / 1e6;
+			$hashes = [];
+			$megaLogs = 0;
+			$jLogType = VanillaBlocks::JUNGLE_LOG()->getTypeId();
+			$r = RuntimeBlockStateRegistry::getInstance();
+			foreach($coords as [$cx, $cz]){
+				$c = $w->getChunk($cx, $cz);
+				$buf = "";
+				for($x = 0; $x < 16; ++$x){
+					for($z = 0; $z < 16; ++$z){
+						for($y = 50; $y < 140; ++$y){
+							$sid = $c->getBlockStateId($x, $y, $z);
+							$buf .= $sid . ",";
+						}
+					}
+				}
+				$hashes["$cx:$cz"] = hash("xxh64", $buf);
+				for($x = 0; $x < 15; ++$x){
+					for($z = 0; $z < 15; ++$z){
+						for($y = 75; $y < 110; ++$y){
+							if($r->fromStateId($c->getBlockStateId($x, $y, $z))->getTypeId() === $jLogType
+								&& $r->fromStateId($c->getBlockStateId($x + 1, $y, $z))->getTypeId() === $jLogType
+								&& $r->fromStateId($c->getBlockStateId($x, $y, $z + 1))->getTypeId() === $jLogType
+								&& $r->fromStateId($c->getBlockStateId($x + 1, $y, $z + 1))->getTypeId() === $jLogType){
+								++$megaLogs;
+							}
+						}
+					}
+				}
+			}
+			ksort($hashes);
+			return [$hashes, $megaLogs, $ms];
+		};
+
+		[, $cMega, $cMs] = $runJungle($jCoords, null);
+		[$jFwd, $jMega, $jMs] = $runJungle($jCoords, $cfDir);
+		[$jRev] = $runJungle(array_reverse($jCoords), $cfDir);
+		TreeLibrary::setDirectory(null);
+		$nChunks = count($jCoords);
+		echo sprintf("  info jungle benchmark (%d chunks): C=%.2f ms/chunk (mega=%d), Java=%.2f ms/chunk (mega=%d)\n",
+			$nChunks, $cMs / $nChunks, $cMega, $jMs / $nChunks, $jMega);
+		check($jFwd === $jRev, "Java datapack jungle trees do not depend on chunk order");
+		check($jMega > 0, "Java datapack jungle generates 2x2 mega jungle logs ($jMega found, C had $cMega)");
+	}
 }
 
 echo "-- PlacedPiece::KEEP_AIR\n";
