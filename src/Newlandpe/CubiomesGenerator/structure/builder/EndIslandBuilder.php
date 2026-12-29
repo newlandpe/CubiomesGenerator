@@ -30,7 +30,7 @@ final class EndIslandBuilder extends ProceduralStructureBuilder{
 		$positions = [];
 		$f = (float) ($random->nextBoundedInt(3) + 4);
 		$minX = $minY = $minZ = 0;
-		$maxX = $maxY = $maxZ = 0;
+		$maxX = $maxZ = 0;
 		$ox = 0;
 		$oz = 0;
 
@@ -47,7 +47,6 @@ final class EndIslandBuilder extends ProceduralStructureBuilder{
 						if($px < $minX) $minX = $px;
 						if($px > $maxX) $maxX = $px;
 						if($ly < $minY) $minY = $ly;
-						if($ly > $maxY) $maxY = $ly;
 						if($pz < $minZ) $minZ = $pz;
 						if($pz > $maxZ) $maxZ = $pz;
 					}
@@ -59,7 +58,7 @@ final class EndIslandBuilder extends ProceduralStructureBuilder{
 		}
 
 		$sx = $maxX - $minX + 1;
-		$sy = $maxY - $minY + 1;
+		$sy = -$minY + 1;
 		$sz = $maxZ - $minZ + 1;
 		$c = new PieceCanvas($sx, $sy, $sz);
 		foreach($positions as [$px, $py, $pz]){

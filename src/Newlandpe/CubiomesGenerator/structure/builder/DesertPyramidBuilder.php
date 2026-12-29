@@ -78,9 +78,7 @@ final class DesertPyramidBuilder extends ProceduralStructureBuilder{
 			$max = 20 - $step;
 			$mat = ($step % 3 === 0) ? $cutSandstone : $sandstone;
 			$c->fill($min, $y, $min, $max, $y, $max, $mat);
-			if($min + 1 <= $max - 1){
-				$c->fill($min + 1, $y, $min + 1, $max - 1, $y, $max - 1, $air);
-			}
+			$c->fill($min + 1, $y, $min + 1, $max - 1, $y, $max - 1, $air);
 		}
 		// 3x3 apex skylight ringed with cut sandstone
 		$c->fill(8, $floorY + 9, 8, 12, $floorY + 9, 12, $cutSandstone);
