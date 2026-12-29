@@ -14,12 +14,12 @@ use function hexdec;
 use function substr;
 
 /**
- * Places Bedrock Dedicated Server minecraft:tree_feature trees across chunk
- * borders deterministically from (seed, world cell).
+ * Places vanilla Java Edition configured_feature trees across chunk borders
+ * deterministically from (seed, world cell).
  */
 final class TreePlacer{
 
-	/** Margin covering mega spruce/jungle canopies, cherry branches and mangrove roots. */
+	/** Margin covering mega jungle/spruce canopies, cherry branches and mangrove roots. */
 	private const MARGIN = 10;
 
 	/** Structure clearance radii (mirrors ext-cubiomes features.c). */
@@ -31,7 +31,7 @@ final class TreePlacer{
 		"ruined_portal" => 10,
 	];
 
-	private readonly BdsTreeGenerator $generator;
+	private readonly JavaTreeGenerator $generator;
 
 	public function __construct(
 		private readonly WorldGenerator $native,
@@ -39,7 +39,7 @@ final class TreePlacer{
 		private readonly int $minY,
 		private readonly int $maxY
 	){
-		$this->generator = new BdsTreeGenerator();
+		$this->generator = new JavaTreeGenerator();
 	}
 
 	public function populate(Chunk $chunk, int $chunkX, int $chunkZ) : void{
@@ -59,7 +59,7 @@ final class TreePlacer{
 
 		for($cx = $loX >> 2; $cx <= $hiX >> 2; ++$cx){
 			for($cz = $loZ >> 2; $cz <= $hiZ >> 2; ++$cz){
-				$rng = new Random((int) hexdec(substr(hash("xxh64", "$this->seed:bds_tree:$cx:$cz"), 0, 8)) & 0x7fffffff);
+				$rng = new Random((int) hexdec(substr(hash("xxh64", "$this->seed:java_tree:$cx:$cz"), 0, 8)) & 0x7fffffff);
 				$wx = ($cx << 2) + $rng->nextBoundedInt(3);
 				$wz = ($cz << 2) + $rng->nextBoundedInt(3);
 				if($wx < $loX || $wx > $hiX || $wz < $loZ || $wz > $hiZ){
@@ -74,6 +74,9 @@ final class TreePlacer{
 					continue;
 				}
 				$feature = $library->feature($choice);
+				if($feature === null && $choice === "pale_oak"){
+					$feature = $library->feature("dark_oak");
+				}
 				if($feature === null){
 					continue;
 				}
@@ -93,80 +96,78 @@ final class TreePlacer{
 	}
 
 	/**
-	 * Maps a Java Edition biome ID + deterministic rolls to a BDS feature name.
+	 * Maps a Java Edition biome ID + deterministic rolls to a configured_feature name.
 	 */
 	public static function chooseTree(int $biomeId, int $chance, int $roll) : ?string{
 		return match($biomeId){
 			// forest / wooded_hills
 			4, 18 => $chance < 500
-				? ($roll < 18 ? "birch_tree_feature" : ($roll < 28 ? "fancy_oak_tree_feature" : ($roll < 31 ? "fallen_oak_tree_feature" : "oak_tree_feature")))
+				? ($roll < 18 ? "birch" : ($roll < 28 ? "fancy_oak" : "oak"))
 				: null,
 			// flower_forest
 			132 => $chance < 300
-				? ($roll < 35 ? "birch_tree_feature" : ($roll < 50 ? "fancy_oak_tree_feature" : "oak_tree_feature"))
+				? ($roll < 35 ? "birch" : ($roll < 50 ? "fancy_oak" : "oak"))
 				: null,
 			// birch_forest / birch_forest_hills
-			27, 28 => $chance < 500
-				? ($roll < 3 ? "fallen_birch_tree_feature" : "birch_tree_feature")
-				: null,
+			27, 28 => $chance < 500 ? "birch" : null,
 			// old_growth_birch_forest (tall_birch_forest / hills)
 			155, 156 => $chance < 500
-				? ($roll < 3 ? "fallen_super_birch_tree_feature" : "super_birch_tree_feature")
+				? ($roll < 50 ? "super_birch_bees_0002" : "birch")
 				: null,
 			// dark_forest / dark_forest_hills
 			29, 157 => $chance < 800
-				? ($roll < 80 ? "roofed_tree_feature" : ($roll < 90 ? "birch_tree_feature" : "oak_tree_feature"))
+				? ($roll < 80 ? "dark_oak" : ($roll < 90 ? "birch" : "oak"))
 				: null,
 			// pale_garden
-			186 => $chance < 800 ? "pale_oak_tree_feature" : null,
+			186 => $chance < 800 ? "pale_oak" : null,
 			// taiga / taiga_hills / taiga_mountains / snowy_taiga*
 			5, 19, 30, 31, 133, 158 => $chance < 500
-				? ($roll < 28 ? "pine_tree_feature" : ($roll < 31 ? "fallen_spruce_tree_feature" : "spruce_tree_feature"))
+				? ($roll < 33 ? "pine" : "spruce")
 				: null,
-			// giant_tree_taiga / giant_spruce_taiga*
+			// old_growth_pine_taiga / old_growth_spruce_taiga*
 			32, 33, 160, 161 => $chance < 550
-				? ($roll < 25 ? "mega_pine_tree_feature" : ($roll < 45 ? "mega_spruce_tree_feature" : ($roll < 70 ? "pine_tree_feature" : "spruce_tree_feature")))
+				? ($roll < 25 ? "mega_pine" : ($roll < 45 ? "mega_spruce" : ($roll < 70 ? "pine" : "spruce")))
 				: null,
 			// grove
 			178 => $chance < 400
-				? ($roll < 35 ? "mountain_pine_tree_feature" : "mountain_spruce_tree_feature")
+				? ($roll < 35 ? "pine" : "spruce")
 				: null,
 			// jungle / jungle_hills / modified_jungle / bamboo_jungle*
 			21, 22, 149, 168, 169 => $chance < 800
-				? ($roll < 15 ? "mega_jungle_tree_feature" : ($roll < 50 ? "undecorated_jungle_tree_with_vines_feature" : ($roll < 88 ? "jungle_bush_feature" : ($roll < 91 ? "fallen_jungle_tree_feature" : "fancy_oak_tree_feature"))))
+				? ($roll < 18 ? "mega_jungle_tree" : ($roll < 52 ? "jungle_tree" : ($roll < 90 ? "jungle_bush" : "fancy_oak")))
 				: null,
 			// sparse_jungle (jungle_edge)
 			23, 151 => $chance < 150
-				? ($roll < 55 ? "jungle_tree_feature" : ($roll < 75 ? "jungle_bush_feature" : "oak_tree_feature"))
+				? ($roll < 55 ? "jungle_tree_no_vine" : ($roll < 75 ? "jungle_bush" : "oak"))
 				: null,
 			// savanna / savanna_plateau / windswept_savanna*
 			35, 36, 163, 164 => $chance < 70
-				? ($roll < 80 ? "savanna_tree_feature" : "oak_tree_feature")
+				? ($roll < 80 ? "acacia" : "oak")
 				: null,
 			// swamp / swamp_hills
-			6, 134 => $chance < 100 ? "swamp_tree_feature" : null,
+			6, 134 => $chance < 100 ? "swamp_oak" : null,
 			// mangrove_swamp
 			184 => $chance < 450
-				? ($roll < 15 ? "tall_mangrove_tree_feature" : "mangrove_tree_feature")
+				? ($roll < 15 ? "tall_mangrove" : "mangrove")
 				: null,
 			// cherry_grove
-			185 => $chance < 150 ? "cherry_tree_feature" : null,
-			// windswept_forest (wooded_mountains) / mountains
+			185 => $chance < 150 ? "cherry" : null,
+			// windswept_forest (wooded_mountains) / windswept_hills
 			3, 34 => $chance < 150
-				? ($roll < 60 ? "mountain_spruce_tree_feature" : "oak_tree_feature")
+				? ($roll < 60 ? "spruce" : "oak")
 				: null,
-			// wooded_badlands_plateau
-			38 => $chance < 80 ? "oak_tree_feature" : null,
+			// wooded_badlands
+			38 => $chance < 80 ? "oak" : null,
 			// meadow
 			177 => $chance < 6
-				? ($roll < 50 ? "birch_tree_feature" : "fancy_oak_tree_feature")
+				? ($roll < 50 ? "birch" : "fancy_oak")
 				: null,
 			// plains / sunflower_plains / river
 			1, 7, 129 => $chance < 5
-				? ($roll < 20 ? "fancy_oak_tree_feature" : "oak_tree_feature")
+				? ($roll < 20 ? "fancy_oak" : "oak")
 				: null,
 			// snowy_plains
-			12 => $chance < 6 ? "spruce_tree_feature" : null,
+			12 => $chance < 6 ? "spruce" : null,
 			default => null,
 		};
 	}

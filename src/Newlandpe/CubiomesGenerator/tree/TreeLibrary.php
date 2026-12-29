@@ -7,10 +7,12 @@ namespace Newlandpe\CubiomesGenerator\tree;
 use function is_dir;
 use function is_file;
 use function preg_match;
+use function str_starts_with;
+use function substr;
 
 /**
- * Thread-local cache of BDS minecraft:tree_feature definitions extracted into
- * plugin_data/CubiomesGenerator/features/.
+ * Thread-local cache of Java Edition minecraft:tree configured_feature
+ * definitions from datapack/data/minecraft/worldgen/configured_feature/.
  */
 final class TreeLibrary{
 
@@ -37,17 +39,18 @@ final class TreeLibrary{
 		return self::$instance;
 	}
 
-	/** @param string $name feature filename without .json (e.g. "oak_tree_feature") */
+	/** @param string $name configured_feature name without .json (e.g. "mega_jungle_tree") */
 	public function feature(string $name) : ?TreeFeature{
-		if(!isset($this->features[$name])){
-			$this->features[$name] = false;
-			if(preg_match('/^[a-z0-9_]+$/D', $name) === 1){
-				$path = "$this->root/$name.json";
+		$clean = str_starts_with($name, "minecraft:") ? substr($name, 10) : $name;
+		if(!isset($this->features[$clean])){
+			$this->features[$clean] = false;
+			if(preg_match('/^[a-z0-9_]+$/D', $clean) === 1){
+				$path = "$this->root/$clean.json";
 				if(is_file($path)){
-					$this->features[$name] = BdsTreeLoader::loadFile($path) ?? false;
+					$this->features[$clean] = JavaTreeLoader::loadFile($path, $clean) ?? false;
 				}
 			}
 		}
-		return $this->features[$name] ?: null;
+		return $this->features[$clean] ?: null;
 	}
 }
