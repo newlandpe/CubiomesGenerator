@@ -75,11 +75,10 @@ final class StructureLibrary{
 		$name = str_starts_with($name, "minecraft:") ? substr($name, 10) : $name;
 		if(!isset($this->templates[$name])){
 			$this->templates[$name] = false;
-			$roots = [$this->root];
 			$dpStructures = $this->datapack()?->structureDirectory();
-			if($dpStructures !== null && $dpStructures !== $this->root){
-				$roots[] = $dpStructures;
-			}
+			$roots = $dpStructures !== null && $dpStructures !== $this->root
+				? [$dpStructures, $this->root]
+				: [$this->root];
 			foreach(self::aliases($name) as $candidate){
 				foreach($roots as $root){
 					foreach([".mcstructure", ".nbt"] as $extension){
@@ -148,11 +147,10 @@ final class StructureLibrary{
 			return $this->pools[$pool] = array_values($seen);
 		}
 
-		$roots = [$this->root];
 		$dpStructures = $this->datapack()?->structureDirectory();
-		if($dpStructures !== null && $dpStructures !== $this->root){
-			$roots[] = $dpStructures;
-		}
+		$roots = $dpStructures !== null && $dpStructures !== $this->root
+			? [$dpStructures, $this->root]
+			: [$this->root];
 		$names = [];
 		foreach(self::poolAliases($pool) as $candidatePool){
 			foreach($roots as $root){
