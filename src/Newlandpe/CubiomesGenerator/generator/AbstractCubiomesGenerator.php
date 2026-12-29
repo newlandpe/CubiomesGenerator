@@ -83,7 +83,7 @@ abstract class AbstractCubiomesGenerator extends Generator{
 			return;
 		}
 		//trees and vegetation run first so structures always clear and overwrite them cleanly
-		$this->treePlacer?->populate($chunk, $chunkX, $chunkZ);
+		$this->treePlacer?->populate($chunk, $chunkX, $chunkZ, $this->planner());
 		$this->vegetationPlacer?->populate($chunk, $chunkX, $chunkZ);
 		$pieces = $this->structurePieces($chunkX, $chunkZ);
 		if($pieces !== []){
@@ -141,6 +141,15 @@ abstract class AbstractCubiomesGenerator extends Generator{
 		return $this->native->monteCarloBiomes($x, $z, $w, $h, $targetBiomes, $coverage, $confidence, $scale, $y);
 	}
 
+	private function planner() : StructurePlanner{
+		$library = StructureLibrary::get();
+		if($this->planner === null || $library !== $this->library){
+			$this->library = $library;
+			$this->planner = new StructurePlanner($library, $this->native, $this->seed);
+		}
+		return $this->planner;
+	}
+
 	/**
 	 * Pieces of every structure near the chunk. Template-based structures require
 	 * fetched templates; procedural structures generate even without them.
@@ -148,14 +157,10 @@ abstract class AbstractCubiomesGenerator extends Generator{
 	 * @return list<PlacedPiece>
 	 */
 	public function structurePieces(int $chunkX, int $chunkZ) : array{
-		$library = StructureLibrary::get();
-		if($this->planner === null || $library !== $this->library){
-			$this->library = $library;
-			$this->planner = new StructurePlanner($library, $this->native, $this->seed);
-		}
+		$planner = $this->planner();
 		$pieces = [];
 		foreach($this->source->near($chunkX, $chunkZ) as $structure){
-			foreach($this->planner->plan($structure) as $piece){
+			foreach($planner->plan($structure) as $piece){
 				if($piece->intersectsChunk($chunkX, $chunkZ)){
 					$pieces[] = $piece;
 				}

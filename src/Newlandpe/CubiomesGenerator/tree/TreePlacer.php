@@ -6,6 +6,8 @@ namespace Newlandpe\CubiomesGenerator\tree;
 
 use Cubiomes\WorldGenerator;
 use Newlandpe\CubiomesGenerator\generator\Dimension;
+use Newlandpe\CubiomesGenerator\structure\StructurePlanner;
+use Newlandpe\CubiomesGenerator\structure\placement\PlacedPiece;
 use pocketmine\utils\Random;
 use pocketmine\world\format\Chunk;
 use function abs;
@@ -20,15 +22,37 @@ use function substr;
 final class TreePlacer{
 
 	/** Margin covering mega jungle/spruce canopies, cherry branches and mangrove roots. */
-	private const MARGIN = 10;
+	private const MARGIN = 12;
 
-	/** Structure clearance radii (mirrors ext-cubiomes features.c). */
+	/** Structure clearance radii used when no StructurePlanner is provided. */
 	private const CLEARANCE = [
-		"village" => 64,
-		"pillager_outpost" => 24,
+		"village" => 84,
+		"pillager_outpost" => 36,
+		"mansion" => 52,
 		"igloo" => 10,
 		"shipwreck" => 14,
 		"ruined_portal" => 10,
+		"desert_pyramid" => 16,
+		"jungle_temple" => 16,
+		"swamp_hut" => 12,
+		"trail_ruins" => 16,
+		"abandoned_camp" => 14,
+	];
+
+	/** Surface structures whose pieces may clear or overwrite trees. */
+	private const SURFACE_STRUCTURES = [
+		"village" => true,
+		"pillager_outpost" => true,
+		"mansion" => true,
+		"igloo" => true,
+		"shipwreck" => true,
+		"ruined_portal" => true,
+		"desert_pyramid" => true,
+		"jungle_temple" => true,
+		"swamp_hut" => true,
+		"trail_ruins" => true,
+		"abandoned_camp" => true,
+		"desert_well" => true,
 	];
 
 	private readonly JavaTreeGenerator $generator;
@@ -42,7 +66,7 @@ final class TreePlacer{
 		$this->generator = new JavaTreeGenerator();
 	}
 
-	public function populate(Chunk $chunk, int $chunkX, int $chunkZ) : void{
+	public function populate(Chunk $chunk, int $chunkX, int $chunkZ, ?StructurePlanner $planner = null) : void{
 		$library = TreeLibrary::get();
 		if($library === null){
 			return;
@@ -54,8 +78,10 @@ final class TreePlacer{
 		$loZ = $bz - self::MARGIN;
 		$hiZ = $bz + 15 + self::MARGIN;
 
-		/** @var list<array{type: string, x: int, z: int}>|null $structures */
-		$structures = null;
+		/** @var array<string, list<array{type: string, x: int, z: int}>> $structCache */
+		$structCache = [];
+		/** @var array<string, list<PlacedPiece>> $pieceCache */
+		$pieceCache = [];
 
 		for($cx = $loX >> 2; $cx <= $hiX >> 2; ++$cx){
 			for($cz = $loZ >> 2; $cz <= $hiZ >> 2; ++$cz){
@@ -84,10 +110,17 @@ final class TreePlacer{
 				if($groundY < $minGround || $groundY >= $this->maxY - 4){
 					continue;
 				}
-				if($structures === null){
-					$structures = $this->native->getStructuresForChunk($chunkX, $chunkZ);
-				}
-				if($this->isBlockedByStructure($structures, $wx, $wz)){
+				// Query by the tree's owning chunk so every neighboring chunk agrees on allow/block.
+				$tcx = $wx >> 4;
+				$tcz = $wz >> 4;
+				$ckey = "$tcx:$tcz";
+				$structs = $structCache[$ckey] ??= $this->native->getStructuresForChunk($tcx, $tcz);
+				if($planner !== null){
+					$pieces = $pieceCache[$ckey] ??= $this->surfacePieces($structs, $planner);
+					if($this->isBlockedByPieces($pieces, $wx, $groundY, $wz)){
+						continue;
+					}
+				}elseif($this->isBlockedByStructure($structs, $wx, $wz)){
 					continue;
 				}
 				$this->generator->generate($feature, $rng, $chunk, $chunkX, $chunkZ, $wx, $groundY, $wz, $this->minY, $this->maxY);
@@ -170,6 +203,44 @@ final class TreePlacer{
 			12 => $chance < 6 ? "spruce" : null,
 			default => null,
 		};
+	}
+
+	/**
+	 * @param list<array{type: string, x: int, z: int}> $structures
+	 * @return list<PlacedPiece>
+	 */
+	private function surfacePieces(array $structures, StructurePlanner $planner) : array{
+		$pieces = [];
+		foreach($structures as $structure){
+			if(!isset(self::SURFACE_STRUCTURES[$structure["type"]])){
+				continue;
+			}
+			foreach($planner->plan($structure) as $piece){
+				$pieces[] = $piece;
+			}
+		}
+		return $pieces;
+	}
+
+	/** @param list<PlacedPiece> $pieces */
+	private function isBlockedByPieces(array $pieces, int $wx, int $groundY, int $wz) : bool{
+		foreach($pieces as $piece){
+			if(($piece->flags & PlacedPiece::TERRAIN) !== 0){
+				$pad = 2;
+			}else{
+				if($piece->y + $piece->template->sizeY + 2 < $groundY){
+					continue;
+				}
+				$pad = (($piece->flags & PlacedPiece::BEARD_THIN) !== 0 ? PlacedPiece::BEARD_MARGIN : 0) + 4;
+			}
+			if($wx >= $piece->x - $pad
+				&& $wx <= $piece->x + $piece->template->sizeX - 1 + $pad
+				&& $wz >= $piece->z - $pad
+				&& $wz <= $piece->z + $piece->template->sizeZ - 1 + $pad){
+				return true;
+			}
+		}
+		return false;
 	}
 
 	/** @param list<array{type: string, x: int, z: int}> $structures */
