@@ -8,21 +8,33 @@ use Cubiomes\WorldGenerator;
 use Newlandpe\CubiomesGenerator\generator\Dimension;
 use Newlandpe\CubiomesGenerator\structure\StructurePlanner;
 use Newlandpe\CubiomesGenerator\structure\placement\PlacedPiece;
+use Newlandpe\CubiomesGenerator\worldgen\FeatureSelector;
+use Newlandpe\CubiomesGenerator\worldgen\PlacedFeature;
+use Newlandpe\CubiomesGenerator\worldgen\WorldgenFeatureLibrary;
 use pocketmine\utils\Random;
 use pocketmine\world\format\Chunk;
 use function abs;
+use function array_key_first;
+use function count;
 use function hash;
 use function hexdec;
+use function max;
+use function min;
+use function spl_object_id;
 use function substr;
 
 /**
  * Places vanilla Java Edition configured_feature trees across chunk borders
- * deterministically from (seed, world cell).
+ * using exact counts, rarities, water-depth filters, and random_selector
+ * chances loaded from worldgen/biome/, worldgen/placed_feature/, and
+ * worldgen/configured_feature/.
  */
 final class TreePlacer{
 
 	/** Margin covering mega jungle/spruce canopies, cherry branches and mangrove roots. */
 	private const MARGIN = 12;
+
+	private const CACHE_SIZE = 64;
 
 	/** Structure clearance radii used when no StructurePlanner is provided. */
 	private const CLEARANCE = [
@@ -57,6 +69,9 @@ final class TreePlacer{
 
 	private readonly JavaTreeGenerator $generator;
 
+	/** @var array<string, list<array{wx: int, groundY: int, wz: int, feature: string, seed: int}>> */
+	private array $chunkCache = [];
+
 	public function __construct(
 		private readonly WorldGenerator $native,
 		private readonly int $seed,
@@ -68,7 +83,8 @@ final class TreePlacer{
 
 	public function populate(Chunk $chunk, int $chunkX, int $chunkZ, ?StructurePlanner $planner = null) : void{
 		$library = TreeLibrary::get();
-		if($library === null){
+		$wgLib = WorldgenFeatureLibrary::get();
+		if($library === null || $wgLib === null){
 			return;
 		}
 		$bx = $chunkX << 4;
@@ -78,131 +94,159 @@ final class TreePlacer{
 		$loZ = $bz - self::MARGIN;
 		$hiZ = $bz + 15 + self::MARGIN;
 
-		/** @var array<string, list<array{type: string, x: int, z: int}>> $structCache */
-		$structCache = [];
-		/** @var array<string, list<PlacedPiece>> $pieceCache */
-		$pieceCache = [];
-
-		for($cx = $loX >> 2; $cx <= $hiX >> 2; ++$cx){
-			for($cz = $loZ >> 2; $cz <= $hiZ >> 2; ++$cz){
-				$rng = new Random((int) hexdec(substr(hash("xxh64", "$this->seed:java_tree:$cx:$cz"), 0, 8)) & 0x7fffffff);
-				$wx = ($cx << 2) + $rng->nextBoundedInt(3);
-				$wz = ($cz << 2) + $rng->nextBoundedInt(3);
-				if($wx < $loX || $wx > $hiX || $wz < $loZ || $wz > $hiZ){
-					continue;
-				}
-				$chance = $rng->nextBoundedInt(1000);
-				$roll = $rng->nextBoundedInt(100);
-				$groundY = $this->native->getSurfaceHeight($wx, $wz);
-				$biome = $this->native->getJavaBiomeAt($wx, $groundY, $wz);
-				$choice = self::chooseTree($biome, $chance, $roll);
-				if($choice === null){
-					continue;
-				}
-				$feature = $library->feature($choice);
-				if($feature === null && $choice === "pale_oak"){
-					$feature = $library->feature("dark_oak");
-				}
-				if($feature === null){
-					continue;
-				}
-				$minGround = $feature->allowSubmerged ? Dimension::SEA_LEVEL - 2 : Dimension::SEA_LEVEL;
-				if($groundY < $minGround || $groundY >= $this->maxY - 4){
-					continue;
-				}
-				// Query by the tree's owning chunk so every neighboring chunk agrees on allow/block.
-				$tcx = $wx >> 4;
-				$tcz = $wz >> 4;
-				$ckey = "$tcx:$tcz";
-				$structs = $structCache[$ckey] ??= $this->native->getStructuresForChunk($tcx, $tcz);
-				if($planner !== null){
-					$pieces = $pieceCache[$ckey] ??= $this->surfacePieces($structs, $planner);
-					if($this->isBlockedByPieces($pieces, $wx, $groundY, $wz)){
+		for($tcx = $chunkX - 1; $tcx <= $chunkX + 1; ++$tcx){
+			for($tcz = $chunkZ - 1; $tcz <= $chunkZ + 1; ++$tcz){
+				$planned = $this->planChunkTrees($tcx, $tcz, $library, $wgLib, $planner);
+				foreach($planned as $entry){
+					if($entry["wx"] < $loX || $entry["wx"] > $hiX || $entry["wz"] < $loZ || $entry["wz"] > $hiZ){
 						continue;
 					}
-				}elseif($this->isBlockedByStructure($structs, $wx, $wz)){
-					continue;
+					$feat = $library->feature($entry["feature"]);
+					if($feat !== null){
+						$this->generator->generate(
+							$feat,
+							new Random($entry["seed"]),
+							$chunk,
+							$chunkX,
+							$chunkZ,
+							$entry["wx"],
+							$entry["groundY"],
+							$entry["wz"],
+							$this->minY,
+							$this->maxY
+						);
+					}
 				}
-				$this->generator->generate($feature, $rng, $chunk, $chunkX, $chunkZ, $wx, $groundY, $wz, $this->minY, $this->maxY);
 			}
 		}
 	}
 
 	/**
-	 * Maps a Java Edition biome ID + deterministic rolls to a configured_feature name.
+	 * @return list<array{wx: int, groundY: int, wz: int, feature: string, seed: int}>
 	 */
-	public static function chooseTree(int $biomeId, int $chance, int $roll) : ?string{
-		return match($biomeId){
-			// forest / wooded_hills
-			4, 18 => $chance < 500
-				? ($roll < 18 ? "birch" : ($roll < 28 ? "fancy_oak" : "oak"))
-				: null,
-			// flower_forest
-			132 => $chance < 300
-				? ($roll < 35 ? "birch" : ($roll < 50 ? "fancy_oak" : "oak"))
-				: null,
-			// birch_forest / birch_forest_hills
-			27, 28 => $chance < 500 ? "birch" : null,
-			// old_growth_birch_forest (tall_birch_forest / hills)
-			155, 156 => $chance < 500
-				? ($roll < 50 ? "super_birch_bees_0002" : "birch")
-				: null,
-			// dark_forest / dark_forest_hills
-			29, 157 => $chance < 800
-				? ($roll < 80 ? "dark_oak" : ($roll < 90 ? "birch" : "oak"))
-				: null,
-			// pale_garden
-			186 => $chance < 800 ? "pale_oak" : null,
-			// taiga / taiga_hills / taiga_mountains / snowy_taiga*
-			5, 19, 30, 31, 133, 158 => $chance < 500
-				? ($roll < 33 ? "pine" : "spruce")
-				: null,
-			// old_growth_pine_taiga / old_growth_spruce_taiga*
-			32, 33, 160, 161 => $chance < 550
-				? ($roll < 25 ? "mega_pine" : ($roll < 45 ? "mega_spruce" : ($roll < 70 ? "pine" : "spruce")))
-				: null,
-			// grove
-			178 => $chance < 400
-				? ($roll < 35 ? "pine" : "spruce")
-				: null,
-			// jungle / jungle_hills / modified_jungle / bamboo_jungle*
-			21, 22, 149, 168, 169 => $chance < 800
-				? ($roll < 18 ? "mega_jungle_tree" : ($roll < 52 ? "jungle_tree" : ($roll < 90 ? "jungle_bush" : "fancy_oak")))
-				: null,
-			// sparse_jungle (jungle_edge)
-			23, 151 => $chance < 150
-				? ($roll < 55 ? "jungle_tree_no_vine" : ($roll < 75 ? "jungle_bush" : "oak"))
-				: null,
-			// savanna / savanna_plateau / windswept_savanna*
-			35, 36, 163, 164 => $chance < 70
-				? ($roll < 80 ? "acacia" : "oak")
-				: null,
-			// swamp / swamp_hills
-			6, 134 => $chance < 100 ? "swamp_oak" : null,
-			// mangrove_swamp
-			184 => $chance < 450
-				? ($roll < 15 ? "tall_mangrove" : "mangrove")
-				: null,
-			// cherry_grove
-			185 => $chance < 150 ? "cherry" : null,
-			// windswept_forest (wooded_mountains) / windswept_hills
-			3, 34 => $chance < 150
-				? ($roll < 60 ? "spruce" : "oak")
-				: null,
-			// wooded_badlands
-			38 => $chance < 80 ? "oak" : null,
-			// meadow
-			177 => $chance < 6
-				? ($roll < 50 ? "birch" : "fancy_oak")
-				: null,
-			// plains / sunflower_plains / river
-			1, 7, 129 => $chance < 5
-				? ($roll < 20 ? "fancy_oak" : "oak")
-				: null,
-			// snowy_plains
-			12 => $chance < 6 ? "spruce" : null,
-			default => null,
-		};
+	private function planChunkTrees(
+		int $tcx,
+		int $tcz,
+		TreeLibrary $library,
+		WorldgenFeatureLibrary $wgLib,
+		?StructurePlanner $planner
+	) : array{
+		$cacheKey = ($planner !== null ? spl_object_id($planner) : 0) . ":$tcx:$tcz";
+		if(isset($this->chunkCache[$cacheKey])){
+			return $this->chunkCache[$cacheKey];
+		}
+
+		$bx = $tcx << 4;
+		$bz = $tcz << 4;
+		$centerH = $this->native->getSurfaceHeight($bx + 8, $bz + 8);
+		$chunkBiome = $this->native->getJavaBiomeAt($bx + 8, max($this->minY, min($this->maxY, $centerH)), $bz + 8);
+
+		/** @var list<array{PlacedFeature, FeatureSelector}> $treeFeatures */
+		$treeFeatures = [];
+		foreach($wgLib->biomeVegetalFeatures($chunkBiome) as $pf){
+			$selector = $wgLib->selector($pf->feature);
+			if($selector === null){
+				continue;
+			}
+			$hasTree = false;
+			foreach($selector->referencedFeatures() as $ref){
+				if($this->resolveTreeFeature($library, $ref) !== null){
+					$hasTree = true;
+					break;
+				}
+			}
+			if($hasTree){
+				$treeFeatures[] = [$pf, $selector];
+			}
+		}
+
+		if($treeFeatures === []){
+			return $this->storeCache($cacheKey, []);
+		}
+
+		$structs = $this->native->getStructuresForChunk($tcx, $tcz);
+		$pieces = $planner !== null ? $this->surfacePieces($structs, $planner) : null;
+
+		/** @var list<array{int, int, int}> $placedOrigins */
+		$placedOrigins = [];
+		/** @var list<array{wx: int, groundY: int, wz: int, feature: string, seed: int}> $result */
+		$result = [];
+
+		foreach($treeFeatures as [$pf, $selector]){
+			$rng = self::rng($this->seed, "java_tree_pf:{$pf->id}:$tcx:$tcz");
+			$count = $pf->evaluateCount($rng, $bx, $bz);
+			for($i = 0; $i < $count; ++$i){
+				$wx = $bx + $rng->nextBoundedInt(16);
+				$wz = $bz + $rng->nextBoundedInt(16);
+				$pickedName = $selector->pick($rng);
+				$treeSeed = $rng->nextInt() & 0x7fffffff;
+
+				$feat = $this->resolveTreeFeature($library, $pickedName);
+				if($feat === null){
+					continue;
+				}
+				$groundY = $this->native->getSurfaceHeight($wx, $wz);
+				$maxDepth = $pf->maxWaterDepth ?? ($feat->allowSubmerged ? 2 : 0);
+				$minGround = Dimension::SEA_LEVEL - $maxDepth;
+				if($groundY < $minGround || $groundY >= $this->maxY - 4){
+					continue;
+				}
+				if($pf->biomeFilter){
+					$posBiome = $this->native->getJavaBiomeAt($wx, $groundY, $wz);
+					if(!$wgLib->biomeHasPlacedFeature($posBiome, $pf->id)){
+						continue;
+					}
+				}
+				$isDouble = $feat->trunkType === "giant_trunk_placer"
+					|| $feat->trunkType === "mega_jungle_trunk_placer"
+					|| $feat->trunkType === "dark_oak_trunk_placer";
+				$spacing = $isDouble ? 3 : ($feat->foliageType === "bush_foliage_placer" ? 1 : 2);
+				$tooClose = false;
+				foreach($placedOrigins as [$ox, $oz, $os]){
+					$need = max($spacing, $os);
+					if(abs($wx - $ox) < $need && abs($wz - $oz) < $need){
+						$tooClose = true;
+						break;
+					}
+				}
+				if($tooClose){
+					continue;
+				}
+				if($pieces !== null ? $this->isBlockedByPieces($pieces, $wx, $groundY, $wz) : $this->isBlockedByStructure($structs, $wx, $wz)){
+					continue;
+				}
+				$placedOrigins[] = [$wx, $wz, $spacing];
+				$result[] = [
+					"wx" => $wx,
+					"groundY" => $groundY,
+					"wz" => $wz,
+					"feature" => $feat->id,
+					"seed" => $treeSeed,
+				];
+			}
+		}
+
+		return $this->storeCache($cacheKey, $result);
+	}
+
+	/**
+	 * @param list<array{wx: int, groundY: int, wz: int, feature: string, seed: int}> $entries
+	 * @return list<array{wx: int, groundY: int, wz: int, feature: string, seed: int}>
+	 */
+	private function storeCache(string $key, array $entries) : array{
+		if(count($this->chunkCache) >= self::CACHE_SIZE){
+			unset($this->chunkCache[array_key_first($this->chunkCache)]);
+		}
+		$this->chunkCache[$key] = $entries;
+		return $entries;
+	}
+
+	private function resolveTreeFeature(TreeLibrary $library, string $name) : ?TreeFeature{
+		$feat = $library->feature($name);
+		if($feat === null && $name === "pale_oak"){
+			return $library->feature("dark_oak");
+		}
+		return $feat;
 	}
 
 	/**
@@ -252,5 +296,9 @@ final class TreePlacer{
 			}
 		}
 		return false;
+	}
+
+	private static function rng(int $seed, string $salt) : Random{
+		return new Random((int) hexdec(substr(hash("xxh64", "$seed:$salt"), 0, 8)) & 0x7fffffff);
 	}
 }
