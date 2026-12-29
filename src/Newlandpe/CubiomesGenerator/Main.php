@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Newlandpe\CubiomesGenerator;
 
+use Newlandpe\CubiomesGenerator\command\LocateCommand;
 use Newlandpe\CubiomesGenerator\generator\GeneratorPreset;
 use Newlandpe\CubiomesGenerator\generator\GeneratorRegistry;
 use Newlandpe\CubiomesGenerator\generator\GeneratorType;
@@ -87,6 +88,7 @@ final class Main extends PluginBase{
 		}
 		$this->getServer()->getPluginManager()->registerEvents(new ChunkTileListener($this->generators), $this);
 		$this->getServer()->getPluginManager()->registerEvents(new LocateCommandPacketListener(), $this);
+		$this->getServer()->getCommandMap()->register("cubiomesgenerator", new LocateCommand($this));
 	}
 
 	public function isSlimeChunk(World $world, int $chunkX, int $chunkZ) : bool{
