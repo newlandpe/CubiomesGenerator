@@ -8,6 +8,7 @@ use Newlandpe\CubiomesGenerator\structure\StructureRequest;
 use Newlandpe\CubiomesGenerator\structure\placement\PlacedPiece;
 use pocketmine\utils\Random;
 use function array_values;
+use function is_bool;
 use function str_contains;
 use function str_replace;
 use function str_starts_with;
@@ -19,6 +20,10 @@ final class ShipwreckBuilder extends TemplateStructureBuilder{
 		$x = $request->x;
 		$z = $request->z;
 		$beached = $this->surface($x + 8, $z + 8) >= self::SEA_LEVEL - 2;
+		$defRaw = $this->library?->datapack()?->structure($beached ? "shipwreck_beached" : "shipwreck")?->raw;
+		if(isset($defRaw["is_beached"]) && is_bool($defRaw["is_beached"])){
+			$beached = $defRaw["is_beached"];
+		}
 		$variant = $this->native->getStructureVariant("shipwreck", $x, $z);
 		$rotation = $variant !== null ? ($variant["rotation"] & 3) : null;
 		$nativePieces = $this->native->getStructurePieces("shipwreck", $x, $z);

@@ -6,6 +6,7 @@ namespace Newlandpe\CubiomesGenerator\structure\builder;
 
 use Newlandpe\CubiomesGenerator\structure\StructureRequest;
 use Newlandpe\CubiomesGenerator\structure\placement\PlacedPiece;
+use pocketmine\block\VanillaBlocks;
 use pocketmine\utils\Random;
 use function max;
 use function min;
@@ -27,7 +28,18 @@ final class NetherFossilBuilder extends TemplateStructureBuilder{
 		$rot = $variant["rotation"] & 3;
 		$px = $x + $variant["x"];
 		$pz = $z + $variant["z"];
-		$py = max(32, min(108, $variant["y"]));
-		return [new PlacedPiece($template->rotated($rot), $px, $py, $pz)];
+
+		$def = $this->library?->datapack()?->structure("nether_fossil");
+		$minY = $def !== null ? $def->startHeightMin : 32;
+		$maxY = $def !== null && $def->startHeightMaxBelowTop ? (128 - $def->startHeightMax) : 108;
+		$py = max($minY, min(min(108, $maxY), $variant["y"]));
+
+		$flags = 0;
+		$foundation = null;
+		if($def !== null && ($def->terrainAdaptation === "beard_thin" || $def->terrainAdaptation === "beard_box")){
+			$flags = PlacedPiece::FOUNDATION;
+			$foundation = VanillaBlocks::SOUL_SAND()->getStateId();
+		}
+		return [new PlacedPiece($template->rotated($rot), $px, $py, $pz, $flags, $foundation)];
 	}
 }

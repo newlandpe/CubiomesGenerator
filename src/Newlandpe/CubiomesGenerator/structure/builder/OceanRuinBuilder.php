@@ -11,6 +11,8 @@ use pocketmine\utils\Random;
 use function abs;
 use function array_values;
 use function in_array;
+use function is_float;
+use function is_int;
 use function preg_match;
 use function str_contains;
 use function str_ends_with;
@@ -71,7 +73,12 @@ final class OceanRuinBuilder extends TemplateStructureBuilder{
 
 		//warm_ocean, lukewarm_ocean, deep_lukewarm_ocean, deep_warm_ocean
 		$warm = in_array($this->biome($x + 8, $z + 8), [44, 45, 47, 48], true);
-		$big = $random->nextBoundedInt(10) < 3;
+		$largeProb = 0.3;
+		$defRaw = $this->library?->datapack()?->structure($warm ? "ocean_ruin_warm" : "ocean_ruin_cold")?->raw;
+		if(isset($defRaw["large_probability"]) && (is_float($defRaw["large_probability"]) || is_int($defRaw["large_probability"]))){
+			$largeProb = (float) $defRaw["large_probability"];
+		}
+		$big = $random->nextFloat() < $largeProb;
 		$ruins = array_values(array_filter($this->pool("ruin"), static function(string $n) use ($warm, $big) : bool{
 			return str_contains($n, "warm") === $warm && str_contains($n, "big") === $big
 				&& ($warm || str_ends_with($n, "_brick") || str_contains($n, "brick_"));

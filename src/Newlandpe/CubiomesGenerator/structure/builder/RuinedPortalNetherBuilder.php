@@ -8,6 +8,10 @@ use Newlandpe\CubiomesGenerator\structure\StructureRequest;
 use Newlandpe\CubiomesGenerator\structure\placement\PlacedPiece;
 use pocketmine\block\VanillaBlocks;
 use pocketmine\utils\Random;
+use function is_array;
+use function is_bool;
+use function is_float;
+use function is_int;
 use function max;
 use function min;
 
@@ -32,6 +36,18 @@ final class RuinedPortalNetherBuilder extends TemplateStructureBuilder{
 		if($template === null){
 			return [];
 		}
+
+		$setup = ["replace_with_blackstone" => true, "mossiness" => 0.0];
+		$rawSetups = $this->library?->datapack()?->structure("ruined_portal_nether")?->raw["setups"] ?? null;
+		if(is_array($rawSetups) && isset($rawSetups[0]) && is_array($rawSetups[0])){
+			$first = $rawSetups[0];
+			$setup = [
+				"replace_with_blackstone" => isset($first["replace_with_blackstone"]) && is_bool($first["replace_with_blackstone"]) ? $first["replace_with_blackstone"] : true,
+				"mossiness" => (isset($first["mossiness"]) && (is_float($first["mossiness"]) || is_int($first["mossiness"]))) ? (float) $first["mossiness"] : 0.0,
+			];
+		}
+		$template = RuinedPortalBuilder::applyPortalSetup($template, $setup, $random);
+
 		if($mirror){
 			$template = $template->mirrored(false);
 		}
