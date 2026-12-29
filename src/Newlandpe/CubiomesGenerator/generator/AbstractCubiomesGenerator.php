@@ -179,9 +179,12 @@ abstract class AbstractCubiomesGenerator extends Generator{
 	 * from populateChunk() cannot be read by ChunkPopulateEvent.
 	 *
 	 * @param list<PlacedPiece> $pieces
-	 * @return list<array{x: float, y: float, z: float, lootTable: string, lootSeed: int}>
+	 * @return array{
+	 *     minecarts: list<array{x: float, y: float, z: float, lootTable: string, lootSeed: int}>,
+	 *     spawners: list<array{x: int, y: int, z: int, entity: string}>
+	 * }
 	 */
-	public function calculateMineshaftMinecarts(int $chunkX, int $chunkZ, array $pieces) : array{
+	public function calculateMineshaftFeatures(int $chunkX, int $chunkZ, array $pieces) : array{
 		foreach($pieces as $piece){
 			if($piece->mineshaftData !== null){
 				$chunk = $this->createChunk($chunkX, $chunkZ);

@@ -40,8 +40,13 @@ final class StructurePlacer{
 		$this->mineshaftPlacer = new MineshaftPiecePlacer($native);
 	}
 
-	/** @param list<PlacedPiece> $pieces */
-	/** @param list<PlacedPiece> $pieces @return list<array{x: float, y: float, z: float, lootTable: string, lootSeed: int}> */
+	/**
+	 * @param list<PlacedPiece> $pieces
+	 * @return array{
+	 *     minecarts: list<array{x: float, y: float, z: float, lootTable: string, lootSeed: int}>,
+	 *     spawners: list<array{x: int, y: int, z: int, entity: string}>
+	 * }
+	 */
 	public function place(Chunk $chunk, int $chunkX, int $chunkZ, array $pieces) : array{
 		$pieces = array_filter($pieces, static fn(PlacedPiece $p) => $p->intersectsChunk($chunkX, $chunkZ));
 		//pass 1: foundations and sloped beard mounds
@@ -61,6 +66,7 @@ final class StructurePlacer{
 		$wet = [];
 		$mineshaftRandoms = [];
 		$minecarts = [];
+		$spawners = [];
 		$hasMineshaft = false;
 		foreach($pieces as $piece){
 			if($piece->mineshaftData !== null){
@@ -74,7 +80,7 @@ final class StructurePlacer{
 					$data->mesa ? 2 : 1,
 					3
 				);
-				$this->mineshaftPlacer->place($chunk, $chunkX, $chunkZ, $piece, $mineshaftRandoms[$key], $minecarts);
+				$this->mineshaftPlacer->place($chunk, $chunkX, $chunkZ, $piece, $mineshaftRandoms[$key], $minecarts, $spawners);
 				continue;
 			}
 			$t = $piece->template;
@@ -114,7 +120,7 @@ final class StructurePlacer{
 		if($hasMineshaft){
 			$this->mineshaftPlacer->finalizeChunk($chunk);
 		}
-		return $minecarts;
+		return ["minecarts" => $minecarts, "spawners" => $spawners];
 	}
 
 	/** Coral and sea pickles die or leave a bubble of air without water in their own block. */

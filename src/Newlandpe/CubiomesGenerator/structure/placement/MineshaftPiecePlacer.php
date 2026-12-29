@@ -46,8 +46,11 @@ final class MineshaftPiecePlacer{
 		$this->torchSouth = self::state("minecraft:wall_torch", VanillaBlocks::TORCH(), ["facing" => "south"]);
 	}
 
-	/** @param list<array{x: float, y: float, z: float, lootTable: string, lootSeed: int}> $minecarts */
-	public function place(Chunk $chunk, int $chunkX, int $chunkZ, PlacedPiece $piece, VanillaDecorationRandom $random, array &$minecarts) : void{
+	/**
+	 * @param list<array{x: float, y: float, z: float, lootTable: string, lootSeed: int}> $minecarts
+	 * @param list<array{x: int, y: int, z: int, entity: string}>|null $spawners
+	 */
+	public function place(Chunk $chunk, int $chunkX, int $chunkZ, PlacedPiece $piece, VanillaDecorationRandom $random, array &$minecarts, ?array &$spawners = null) : void{
 		$data = $piece->mineshaftData;
 		if($data === null){
 			return;
@@ -129,7 +132,7 @@ final class MineshaftPiecePlacer{
 			return;
 		}
 
-		$this->corridor($chunk, $chunkX, $chunkZ, $piece, $data, $random, $planks, $log, $fence, $fenceWest, $fenceEast, $minecarts);
+		$this->corridor($chunk, $chunkX, $chunkZ, $piece, $data, $random, $planks, $log, $fence, $fenceWest, $fenceEast, $minecarts, $spawners);
 	}
 
 	public function finalizeChunk(Chunk $chunk) : void{
@@ -159,8 +162,11 @@ final class MineshaftPiecePlacer{
 		}
 	}
 
-	/** @param list<array{x: float, y: float, z: float, lootTable: string, lootSeed: int}> $minecarts */
-	private function corridor(Chunk $chunk, int $chunkX, int $chunkZ, PlacedPiece $piece, MineshaftPieceData $data, VanillaDecorationRandom $random, int $planks, int $log, int $fence, int $fenceWest, int $fenceEast, array &$minecarts) : void{
+	/**
+	 * @param list<array{x: float, y: float, z: float, lootTable: string, lootSeed: int}> $minecarts
+	 * @param list<array{x: int, y: int, z: int, entity: string}>|null $spawners
+	 */
+	private function corridor(Chunk $chunk, int $chunkX, int $chunkZ, PlacedPiece $piece, MineshaftPieceData $data, VanillaDecorationRandom $random, int $planks, int $log, int $fence, int $fenceWest, int $fenceEast, array &$minecarts, ?array &$spawners) : void{
 		$direction = $data->direction & 3;
 		$length = ($direction === 1 || $direction === 3) ? $piece->template->sizeX : $piece->template->sizeZ;
 		for($y = 0; $y <= 1; ++$y){
@@ -231,6 +237,10 @@ final class MineshaftPiecePlacer{
 				if($this->insideLocalChunk($chunkX, $chunkZ, $piece, $data, 1, 0, $spiderZ)
 					&& $this->isInteriorLocal($chunk, $chunkX, $chunkZ, $piece, $data, 1, 0, $spiderZ)){
 					$this->setLocal($chunk, $chunkX, $chunkZ, $piece, $data, 1, 0, $spiderZ, $this->spawner);
+					[$spawnerX, $spawnerY, $spawnerZ] = $this->worldPosition($piece, $data, 1, 0, $spiderZ);
+					if($spawners !== null){
+						$spawners[] = ["x" => $spawnerX, "y" => $spawnerY, "z" => $spawnerZ, "entity" => "minecraft:cave_spider"];
+					}
 					$spiderPlaced = true;
 				}
 			}
