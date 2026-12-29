@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace Newlandpe\CubiomesGenerator\structure\builder;
 
 use Newlandpe\CubiomesGenerator\structure\StructureRequest;
+use Newlandpe\CubiomesGenerator\structure\placement\PlacedPiece;
+use pocketmine\block\VanillaBlocks;
 use pocketmine\utils\Random;
 use function max;
 use function min;
@@ -30,6 +32,18 @@ final class AncientCityBuilder extends TemplateStructureBuilder{
 			$rot = $random->nextBoundedInt(4);
 			$y = -51;
 		}
-		return $this->buried($random, $start?->rotated($rot), $x, $y, $z, 116, 7);
+		$datapack = $this->library->datapack();
+		if($start !== null && $datapack !== null){
+			$start = $datapack->applyProcessors($start, "ancient_city_start_degradation", $random);
+		}
+		$adaptation = $datapack?->terrainAdaptation("ancient_city") ?? "beard_box";
+		if($adaptation === "beard_box" || $adaptation === "encapsulate"){
+			$flags = PlacedPiece::CARVE_CAVERN | PlacedPiece::FOUNDATION;
+			$foundation = VanillaBlocks::DEEPSLATE()->getStateId();
+		}else{
+			$flags = 0;
+			$foundation = null;
+		}
+		return $this->buried($random, $start?->rotated($rot), $x, $y, $z, 116, 7, $flags, $foundation);
 	}
 }

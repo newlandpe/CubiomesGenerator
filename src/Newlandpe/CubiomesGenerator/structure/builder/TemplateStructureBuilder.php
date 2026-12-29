@@ -85,14 +85,14 @@ abstract class TemplateStructureBuilder implements StructureBuilder{
 	}
 
 	/** @return list<PlacedPiece> */
-	protected function buried(Random $random, ?StructureTemplate $start, int $x, int $y, int $z, int $radius, int $depth) : array{
+	protected function buried(Random $random, ?StructureTemplate $start, int $x, int $y, int $z, int $radius, int $depth, int $flags = 0, ?int $foundation = null) : array{
 		if($this->library === null || $start === null){
 			return [];
 		}
 		$assembler = new JigsawAssembler($this->library, $random, $this->surface(...), $x + 8, $z + 8, $radius, $depth, false);
 		$pieces = [];
 		foreach($assembler->assemble($start, $x + 8 - ($start->sizeX >> 1), $y, $z + 8 - ($start->sizeZ >> 1)) as $p){
-			$pieces[] = new PlacedPiece($p["template"], $p["x"], $p["y"], $p["z"]);
+			$pieces[] = new PlacedPiece($p["template"], $p["x"], $p["y"], $p["z"], $flags, $foundation);
 		}
 		return $pieces;
 	}

@@ -10,7 +10,9 @@ use pocketmine\block\BlockTypeIds;
 use pocketmine\block\Leaves;
 use pocketmine\block\Liquid;
 use pocketmine\block\RuntimeBlockStateRegistry;
+use pocketmine\block\VanillaBlocks;
 use pocketmine\world\format\Chunk;
+use function floor;
 use function max;
 use function min;
 
@@ -31,6 +33,12 @@ final class TerrainAdapter{
 	){}
 
 	public function adapt(Chunk $chunk, int $chunkX, int $chunkZ, PlacedPiece $piece) : void{
+		if(($piece->flags & PlacedPiece::CARVE_CAVERN) !== 0){
+			$this->carveCavern($chunk, $chunkX, $chunkZ, $piece);
+		}
+		if(($piece->flags & (PlacedPiece::CLEAR | PlacedPiece::FOUNDATION)) === 0){
+			return;
+		}
 		$t = $piece->template;
 		$x0 = max($piece->x, $chunkX << 4);
 		$x1 = min($piece->x + $t->sizeX - 1, ($chunkX << 4) + 15);
@@ -62,6 +70,54 @@ final class TerrainAdapter{
 						break;
 					}
 					$chunk->setBlockStateId($x, $y, $z, $piece->foundation);
+				}
+			}
+		}
+	}
+
+	/** Carves an organic underground cavern around a piece (vanilla beard_box). */
+	private function carveCavern(Chunk $chunk, int $chunkX, int $chunkZ, PlacedPiece $piece) : void{
+		$margin = PlacedPiece::CAVERN_MARGIN;
+		$t = $piece->template;
+		$px1 = $piece->x + $t->sizeX - 1;
+		$pz1 = $piece->z + $t->sizeZ - 1;
+		$x0 = max($piece->x - $margin, $chunkX << 4);
+		$x1 = min($px1 + $margin, ($chunkX << 4) + 15);
+		$z0 = max($piece->z - $margin, $chunkZ << 4);
+		$z1 = min($pz1 + $margin, ($chunkZ << 4) + 15);
+		$bedrockId = VanillaBlocks::BEDROCK()->getStateId();
+		$minSafeY = $this->minY + 5;
+		$marginSq = (float) ($margin * $margin);
+
+		for($wx = $x0; $wx <= $x1; ++$wx){
+			for($wz = $z0; $wz <= $z1; ++$wz){
+				$dx = max(0, $piece->x - $wx, $wx - $px1);
+				$dz = max(0, $piece->z - $wz, $wz - $pz1);
+				$distSq = $dx * $dx + $dz * $dz;
+				if($distSq > $margin * $margin){
+					continue;
+				}
+				$surface = $this->native->getSurfaceHeight($wx, $wz);
+				$roofBump = (($wx * 31 + $wz * 17) & 3) % 3;
+				$baseBottom = max($minSafeY, $piece->y);
+				$baseTop = min($this->maxY, $surface - 6, $piece->y + $t->sizeY + 5 + $roofBump);
+				if($distSq > 0){
+					$ratio = $distSq / $marginSq;
+					$colBottom = $baseBottom + (int) floor($ratio * 4.0);
+					$colTop = $baseTop - (int) floor($ratio * 7.0);
+				}else{
+					$colBottom = $baseBottom;
+					$colTop = $baseTop;
+				}
+				if($colBottom > $colTop){
+					continue;
+				}
+				$x = $wx & 15;
+				$z = $wz & 15;
+				for($y = $colBottom; $y <= $colTop; ++$y){
+					if($chunk->getBlockStateId($x, $y, $z) !== $bedrockId){
+						$chunk->setBlockStateId($x, $y, $z, Block::EMPTY_STATE_ID);
+					}
 				}
 			}
 		}

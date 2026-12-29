@@ -19,6 +19,10 @@ final class PlacedPiece{
 	public const FLOOD = 8;
 	/** do not overwrite existing world blocks with air from the template */
 	public const KEEP_AIR = 16;
+	/** carve an underground cavern around the piece (vanilla beard_box) */
+	public const CARVE_CAVERN = 32;
+
+	public const CAVERN_MARGIN = 6;
 
 	/**
 	 * @param list<array{x: int, z: int, lootTable: string, lootSeed: int}> $chestLoot
@@ -34,9 +38,10 @@ final class PlacedPiece{
 	){}
 
 	public function intersectsChunk(int $chunkX, int $chunkZ) : bool{
+		$pad = ($this->flags & self::CARVE_CAVERN) !== 0 ? self::CAVERN_MARGIN : 0;
 		$minX = $chunkX << 4;
 		$minZ = $chunkZ << 4;
-		return $this->x <= $minX + 15 && $this->x + $this->template->sizeX > $minX
-			&& $this->z <= $minZ + 15 && $this->z + $this->template->sizeZ > $minZ;
+		return $this->x - $pad <= $minX + 15 && $this->x + $this->template->sizeX + $pad > $minX
+			&& $this->z - $pad <= $minZ + 15 && $this->z + $this->template->sizeZ + $pad > $minZ;
 	}
 }

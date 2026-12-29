@@ -43,7 +43,7 @@ final class StructurePlacer{
 		$pieces = array_filter($pieces, static fn(PlacedPiece $p) => $p->intersectsChunk($chunkX, $chunkZ));
 		//terrain work first, so that it never removes blocks of another piece
 		foreach($pieces as $piece){
-			if(($piece->flags & (PlacedPiece::CLEAR | PlacedPiece::FOUNDATION)) !== 0){
+			if(($piece->flags & (PlacedPiece::CLEAR | PlacedPiece::FOUNDATION | PlacedPiece::CARVE_CAVERN)) !== 0){
 				$this->terrain->adapt($chunk, $chunkX, $chunkZ, $piece);
 			}
 		}
