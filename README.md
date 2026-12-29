@@ -1,6 +1,4 @@
-<img src=".github/logo.png" align="right" width="128" alt="CubiomesGenerator logo">
-
-# CubiomesGenerator
+# <img src=".github/logo.png" align="right" width="128" alt="CubiomesGenerator logo">CubiomesGenerator
 
 [![Build](https://github.com/newlandpe/CubiomesGenerator/actions/workflows/build.yml/badge.svg)](https://github.com/newlandpe/CubiomesGenerator/actions/workflows/build.yml)
 
