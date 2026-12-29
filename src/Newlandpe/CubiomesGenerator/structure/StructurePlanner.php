@@ -81,7 +81,7 @@ final class StructurePlanner{
 			"bastion" => new BastionBuilder(...$args),
 			"nether_fossil" => new NetherFossilBuilder(...$args),
 			"end_city" => new EndCityBuilder(...$args),
-			"coral" => new CoralBuilder(...$args),
+			"coral" => new CoralBuilder($native),
 			"fossil" => new FossilBuilder($library, $native, $seed, false),
 			"deep_fossil" => new FossilBuilder($library, $native, $seed, true),
 			"buried_treasure" => new BuriedTreasureBuilder($native),

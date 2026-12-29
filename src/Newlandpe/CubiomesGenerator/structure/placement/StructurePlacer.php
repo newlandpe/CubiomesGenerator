@@ -7,8 +7,7 @@ namespace Newlandpe\CubiomesGenerator\structure\placement;
 use Cubiomes\WorldGenerator;
 use Newlandpe\CubiomesGenerator\generator\Dimension;
 use pocketmine\block\Block;
-use pocketmine\block\Coral;
-use pocketmine\block\FloorCoralFan;
+use pocketmine\block\BaseCoral;
 use pocketmine\block\RuntimeBlockStateRegistry;
 use pocketmine\block\SeaPickle;
 use pocketmine\block\VanillaBlocks;
@@ -90,7 +89,7 @@ final class StructurePlacer{
 	/** Coral and sea pickles die or leave a bubble of air without water in their own block. */
 	private function needsWater(int $stateId) : bool{
 		$block = RuntimeBlockStateRegistry::getInstance()->fromStateId($stateId);
-		return $block instanceof Coral || $block instanceof FloorCoralFan || $block instanceof SeaPickle;
+		return $block instanceof BaseCoral || $block instanceof SeaPickle;
 	}
 
 	/**
