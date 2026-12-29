@@ -733,10 +733,10 @@ if($cfDir !== null){
 		[$jRev] = $runJungle(array_reverse($jCoords), $cfDir);
 		TreeLibrary::setDirectory(null);
 		$nChunks = count($jCoords);
-		echo sprintf("  info jungle benchmark (%d chunks): C=%.2f ms/chunk (mega=%d), Java=%.2f ms/chunk (mega=%d)\n",
+		echo sprintf("  info jungle benchmark (%d chunks): terrain=%.2f ms/chunk (mega=%d), Java=%.2f ms/chunk (mega=%d)\n",
 			$nChunks, $cMs / $nChunks, $cMega, $jMs / $nChunks, $jMega);
 		check($jFwd === $jRev, "Java datapack jungle trees do not depend on chunk order");
-		check($jMega > 0, "Java datapack jungle generates 2x2 mega jungle logs ($jMega found, C had $cMega)");
+		check($jMega > 0, "Java datapack jungle generates 2x2 mega jungle logs ($jMega found, terrain-only had $cMega)");
 	}
 }
 
