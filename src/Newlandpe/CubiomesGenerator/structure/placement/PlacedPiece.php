@@ -29,6 +29,7 @@ final class PlacedPiece{
 
 	/**
 	 * @param list<array{x: int, z: int, lootTable: string, lootSeed: int}> $chestLoot
+	 * @param list<array{int, int}> $fillDownColumns local x/z columns filled from y - 1 down to solid terrain
 	 */
 	public function __construct(
 		public readonly StructureTemplate $template,
@@ -38,7 +39,8 @@ final class PlacedPiece{
 		public readonly int $flags = 0,
 		public readonly ?int $foundation = null, //block state ID
 		public readonly array $chestLoot = [],
-		public readonly ?MineshaftPieceData $mineshaftData = null
+		public readonly ?MineshaftPieceData $mineshaftData = null,
+		public readonly array $fillDownColumns = []
 	){}
 
 	public function intersectsChunk(int $chunkX, int $chunkZ) : bool{

@@ -39,6 +39,7 @@ final class MonumentBuilder extends ProceduralStructureBuilder{
 		$gold = VanillaBlocks::GOLD()->getStateId();
 		$sponge = VanillaBlocks::SPONGE()->setWet(true)->getStateId();
 		$canvas = new PieceCanvas(self::WIDTH, self::HEIGHT, self::DEPTH);
+		$foundation = new PieceCanvas(self::WIDTH, 1, self::DEPTH);
 		$canvas->fill(0, 0, 0, self::WIDTH - 1, self::HEIGHT - 1, self::DEPTH - 1, Block::EMPTY_STATE_ID);
 
 		// MonumentBuilding.postProcess, in vanilla piece order.
@@ -50,10 +51,17 @@ final class MonumentBuilder extends ProceduralStructureBuilder{
 		$this->generateLowerWall($canvas, $base, $light, $dark, $lamp);
 		$this->generateMiddleWall($canvas, $base, $light, $dark, $lamp);
 		$this->generateUpperWall($canvas, $base, $light, $dark, $lamp);
-		$this->generateDefaultFloors($canvas, $light);
+		$this->generateDefaultFloors($canvas, $foundation, $light);
 
 		$rooms = $this->generateRoomGraph($random);
 		$this->generateRoomPieces($canvas, $rooms, $random, $rotation, $x, $z, $base, $light, $dark, $lamp, $water, $gold, $sponge);
+
+		$foundationTemplate = $foundation->toOrientedTemplate($rotation);
+		$fillDownColumns = [];
+		foreach($foundationTemplate->blocks as $index => $_){
+			[$columnX, , $columnZ] = $foundationTemplate->position($index);
+			$fillDownColumns[] = [$columnX, $columnZ];
+		}
 
 		return [new PlacedPiece(
 			$canvas->toOrientedTemplate($rotation),
@@ -61,6 +69,8 @@ final class MonumentBuilder extends ProceduralStructureBuilder{
 			39,
 			$z,
 			PlacedPiece::FLOOD,
+			foundation: $base,
+			fillDownColumns: $fillDownColumns
 		)];
 	}
 
@@ -297,7 +307,7 @@ final class MonumentBuilder extends ProceduralStructureBuilder{
 	}
 
 	/** generateDefaultFloor(...) */
-	private function generateDefaultFloors(PieceCanvas $c, int $light) : void{
+	private function generateDefaultFloors(PieceCanvas $c, PieceCanvas $foundation, int $light) : void{
 		for($x = 0; $x < 7; ++$x){
 			$z = 0;
 			while($z < 7){
@@ -307,6 +317,7 @@ final class MonumentBuilder extends ProceduralStructureBuilder{
 				for($dx = 0; $dx < 4; ++$dx){
 					for($dz = 0; $dz < 4; ++$dz){
 						$c->set($x * 9 + $dx, 0, $z * 9 + $dz, $light);
+						$foundation->set($x * 9 + $dx, 0, $z * 9 + $dz, $light);
 					}
 				}
 				$z += $x === 0 || $x === 6 ? 1 : 6;

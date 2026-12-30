@@ -116,6 +116,28 @@ final class TerrainAdapter{
 		}
 	}
 
+	/** Fills the explicit columns used by vanilla StructurePiece::fillColumnDown(). */
+	public function fillColumnsDown(Chunk $chunk, int $chunkX, int $chunkZ, PlacedPiece $piece) : void{
+		if($piece->foundation === null){
+			return;
+		}
+		foreach($piece->fillDownColumns as [$localX, $localZ]){
+			$wx = $piece->x + $localX;
+			$wz = $piece->z + $localZ;
+			if(($wx >> 4) !== $chunkX || ($wz >> 4) !== $chunkZ){
+				continue;
+			}
+			$x = $wx & 15;
+			$z = $wz & 15;
+			for($y = $piece->y - 1; $y > $this->minY + 1; --$y){
+				if(!$this->isOpen($chunk->getBlockStateId($x, $y, $z))){
+					break;
+				}
+				$chunk->setBlockStateId($x, $y, $z, $piece->foundation);
+			}
+		}
+	}
+
 	public function adaptClearing(Chunk $chunk, int $chunkX, int $chunkZ, PlacedPiece $piece) : void{
 		if(($piece->flags & PlacedPiece::CARVE_CAVERN) !== 0){
 			$this->carveCavern($chunk, $chunkX, $chunkZ, $piece);

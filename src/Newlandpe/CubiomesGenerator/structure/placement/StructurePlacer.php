@@ -54,6 +54,9 @@ final class StructurePlacer{
 			if(($piece->flags & PlacedPiece::FOUNDATION) !== 0){
 				$this->terrain->adaptFoundation($chunk, $chunkX, $chunkZ, $piece);
 			}
+			if($piece->fillDownColumns !== []){
+				$this->terrain->fillColumnsDown($chunk, $chunkX, $chunkZ, $piece);
+			}
 		}
 		//pass 2: interior clearing, beveled slopes, and underground caverns
 		foreach($pieces as $piece){
