@@ -27,7 +27,7 @@ use pocketmine\event\world\WorldUnloadEvent;
 use pocketmine\inventory\InventoryHolder;
 use pocketmine\math\Vector3;
 use pocketmine\nbt\tag\CompoundTag;
-use pocketmine\utils\Logger;
+use pocketmine\plugin\PluginLogger;
 use pocketmine\world\Position;
 use pocketmine\world\World;
 use pocketmine\world\format\Chunk;
@@ -40,7 +40,7 @@ final class ChunkTileListener implements Listener{
 	public function __construct(
 		private readonly GeneratorRegistry $generators,
 		private readonly MineshaftSpawnerStateStore $mineshaftSpawnerStates,
-		private readonly Logger $logger
+		private readonly PluginLogger $logger
 	){}
 
 	/**

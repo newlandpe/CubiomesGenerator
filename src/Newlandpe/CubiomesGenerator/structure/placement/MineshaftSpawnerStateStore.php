@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace Newlandpe\CubiomesGenerator\structure\placement;
 
-use pocketmine\utils\Logger;
+use pocketmine\plugin\PluginLogger;
 use function dirname;
 use function array_keys;
 use function file_exists;
@@ -27,7 +27,7 @@ final class MineshaftSpawnerStateStore{
 	/** @var array<string, true> */
 	private array $placed = [];
 
-	public function __construct(private readonly string $path, private readonly Logger $logger){
+	public function __construct(private readonly string $path, private readonly PluginLogger $logger){
 		if(!file_exists($path)){
 			return;
 		}
