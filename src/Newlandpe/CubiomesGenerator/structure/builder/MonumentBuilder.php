@@ -69,7 +69,7 @@ final class MonumentBuilder extends ProceduralStructureBuilder{
 			39,
 			$z,
 			PlacedPiece::FLOOD,
-			foundation: $base,
+			foundation: $light,
 			fillDownColumns: $fillDownColumns
 		)];
 	}
