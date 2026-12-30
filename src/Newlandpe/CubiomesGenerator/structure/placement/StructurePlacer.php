@@ -44,7 +44,7 @@ final class StructurePlacer{
 	 * @param list<PlacedPiece> $pieces
 	 * @return array{
 	 *     minecarts: list<array{x: float, y: float, z: float, lootTable: string, lootSeed: int}>,
-	 *     spawners: list<array{x: int, y: int, z: int, entity: string}>
+	 *     spawners: list<array{x: int, y: int, z: int, entity: string, pieceKey: string, minX: int, minY: int, minZ: int, maxX: int, maxY: int, maxZ: int}>
 	 * }
 	 */
 	public function place(Chunk $chunk, int $chunkX, int $chunkZ, array $pieces) : array{

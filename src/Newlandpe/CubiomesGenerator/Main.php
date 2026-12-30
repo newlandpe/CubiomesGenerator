@@ -11,6 +11,7 @@ use Newlandpe\CubiomesGenerator\generator\GeneratorType;
 use Newlandpe\CubiomesGenerator\generator\SpawnLocator;
 use Newlandpe\CubiomesGenerator\listener\ChunkTileListener;
 use Newlandpe\CubiomesGenerator\listener\LocateCommandPacketListener;
+use Newlandpe\CubiomesGenerator\structure\placement\MineshaftSpawnerStateStore;
 use Newlandpe\CubiomesGenerator\structure\template\SetDirectoryTask;
 use Newlandpe\CubiomesGenerator\structure\template\StructureLibrary;
 use Newlandpe\CubiomesGenerator\tree\TreeLibrary;
@@ -25,6 +26,7 @@ use function is_dir;
 final class Main extends PluginBase{
 
 	private GeneratorRegistry $generators;
+	private MineshaftSpawnerStateStore $mineshaftSpawnerStates;
 
 	protected function onLoad() : void{
 		$this->generators = new GeneratorRegistry();
@@ -48,6 +50,8 @@ final class Main extends PluginBase{
 	}
 
 	protected function onEnable() : void{
+		$this->mineshaftSpawnerStates = new MineshaftSpawnerStateStore($this->getDataFolder() . "mineshaft-spawners.json", $this->getLogger());
+
 		//see README for ways to provide a Java Edition datapack (structures, loot tables, and worldgen features)
 		$datapackDir = $this->getDataFolder() . "datapack";
 		$datapackStructures = "$datapackDir/data/minecraft/structure";
@@ -79,7 +83,7 @@ final class Main extends PluginBase{
 				$pool->submitTaskToWorker(new SetDirectoryTask($effectiveStructures, $configuredFeatures, $effectiveDatapack), $worker);
 			});
 		}
-		$this->getServer()->getPluginManager()->registerEvents(new ChunkTileListener($this->generators), $this);
+		$this->getServer()->getPluginManager()->registerEvents(new ChunkTileListener($this->generators, $this->mineshaftSpawnerStates, $this->getLogger()), $this);
 		$this->getServer()->getPluginManager()->registerEvents(new LocateCommandPacketListener(), $this);
 		$this->getServer()->getCommandMap()->register("cubiomesgenerator", new LocateCommand($this));
 	}

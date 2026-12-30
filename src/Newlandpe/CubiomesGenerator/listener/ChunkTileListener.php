@@ -8,6 +8,7 @@ use Newlandpe\CubiomesGenerator\event\VillageResidentEvent;
 use Newlandpe\CubiomesGenerator\generator\Dimension;
 use Newlandpe\CubiomesGenerator\generator\GeneratorRegistry;
 use Newlandpe\CubiomesGenerator\loot\LootPopulator;
+use Newlandpe\CubiomesGenerator\structure\placement\MineshaftSpawnerStateStore;
 use Newlandpe\CubiomesGenerator\structure\placement\PlacedPiece;
 use Newlandpe\CubiomesGenerator\structure\placement\StructureConnector;
 use Newlandpe\CubiomesGenerator\structure\placement\TileQuery;
@@ -17,7 +18,7 @@ use pocketmine\block\tile\Barrel;
 use pocketmine\block\tile\Chest;
 use pocketmine\block\tile\Container;
 use pocketmine\block\tile\MonsterSpawner as MonsterSpawnerTile;
-use pocketmine\block\MonsterSpawner as MonsterSpawnerBlock;
+use pocketmine\block\VanillaBlocks;
 use pocketmine\entity\Entity;
 use pocketmine\entity\Location;
 use pocketmine\event\Listener;
@@ -26,13 +27,21 @@ use pocketmine\event\world\WorldUnloadEvent;
 use pocketmine\inventory\InventoryHolder;
 use pocketmine\math\Vector3;
 use pocketmine\nbt\tag\CompoundTag;
+use pocketmine\utils\Logger;
 use pocketmine\world\Position;
 use pocketmine\world\World;
+use pocketmine\world\format\Chunk;
 use function crc32;
+use function max;
+use function min;
 
 final class ChunkTileListener implements Listener{
 
-	public function __construct(private readonly GeneratorRegistry $generators){}
+	public function __construct(
+		private readonly GeneratorRegistry $generators,
+		private readonly MineshaftSpawnerStateStore $mineshaftSpawnerStates,
+		private readonly Logger $logger
+	){}
 
 	/**
 	 * The generator only writes block states. Blocks with data (chests, barrels,
@@ -76,19 +85,18 @@ final class ChunkTileListener implements Listener{
 			}
 		}
 		foreach($features["spawners"] as $spawn){
-			$block = $world->getBlockAt($spawn["x"], $spawn["y"], $spawn["z"]);
-			if(!$block instanceof MonsterSpawnerBlock){
+			$worldFolder = $world->getFolderName() . ":" . $world->getSeed();
+			if($this->mineshaftSpawnerStates->hasPlaced($worldFolder, $spawn["pieceKey"])){
 				continue;
 			}
-			$tile = $world->getTileAt($spawn["x"], $spawn["y"], $spawn["z"]);
-			if($tile === null){
-				$tile = new MonsterSpawnerTile($world, new Vector3($spawn["x"], $spawn["y"], $spawn["z"]));
-				$world->addTile($tile);
+			$existing = $this->findExistingSpawner($world, $spawn);
+			if($existing !== null){
+				$this->initializeSpawnerTile($world, $existing["x"], $existing["y"], $existing["z"], $spawn["entity"]);
+				$this->rememberSpawner($worldFolder, $spawn["pieceKey"]);
+				continue;
 			}
-			if($tile instanceof MonsterSpawnerTile){
-				$tile->readSaveData(CompoundTag::create()->setString("EntityIdentifier", $spawn["entity"]));
-				$tile->setDirty();
-			}
+			$this->initializeSpawnerTile($world, $spawn["x"], $spawn["y"], $spawn["z"], $spawn["entity"]);
+			$this->rememberSpawner($worldFolder, $spawn["pieceKey"]);
 		}
 		if($pieces !== []){
 			StructureConnector::connectChunk($world, $x, $z, $pieces, $minY, $maxY);
@@ -100,6 +108,68 @@ final class ChunkTileListener implements Listener{
 					}
 				}
 			}
+		}
+	}
+
+	/** @param array{x: int, y: int, z: int, entity: string, pieceKey: string, minX: int, minY: int, minZ: int, maxX: int, maxY: int, maxZ: int} $spawn
+	 * @return array{x: int, y: int, z: int}|null
+	 */
+	private function findExistingSpawner(World $world, array $spawn) : ?array{
+		$stateId = VanillaBlocks::MONSTER_SPAWNER()->getStateId();
+		for($chunkX = $spawn["minX"] >> 4; $chunkX <= ($spawn["maxX"] >> 4); ++$chunkX){
+			for($chunkZ = $spawn["minZ"] >> 4; $chunkZ <= ($spawn["maxZ"] >> 4); ++$chunkZ){
+				$chunk = $world->getChunk($chunkX, $chunkZ);
+				if($chunk === null){
+					try{
+						$loadedData = $world->getProvider()->loadChunk($chunkX, $chunkZ);
+					}catch(\Throwable $e){
+						$this->logger->debug("Could not inspect old mineshaft chunk $chunkX:$chunkZ: " . $e->getMessage());
+						continue;
+					}
+					if($loadedData === null){
+						continue;
+					}
+					$data = $loadedData->getData();
+					$chunk = new Chunk($data->getSubChunks(), $data->isPopulated());
+				}
+				$minX = max($spawn["minX"], $chunkX << 4);
+				$maxX = min($spawn["maxX"], ($chunkX << 4) + 15);
+				$minZ = max($spawn["minZ"], $chunkZ << 4);
+				$maxZ = min($spawn["maxZ"], ($chunkZ << 4) + 15);
+				for($x = $minX; $x <= $maxX; ++$x){
+					for($z = $minZ; $z <= $maxZ; ++$z){
+						for($y = $spawn["minY"]; $y <= $spawn["maxY"]; ++$y){
+							if($chunk->getBlockStateId($x & 15, $y, $z & 15) === $stateId){
+								return ["x" => $x, "y" => $y, "z" => $z];
+							}
+						}
+					}
+				}
+			}
+		}
+		return null;
+	}
+
+	private function initializeSpawnerTile(World $world, int $x, int $y, int $z, string $entity) : void{
+		$world->setBlockAt($x, $y, $z, VanillaBlocks::MONSTER_SPAWNER(), false);
+		$tile = $world->getTileAt($x, $y, $z);
+		if($tile !== null && !$tile instanceof MonsterSpawnerTile){
+			$world->removeTile($tile);
+			$tile = null;
+		}
+		if($tile === null){
+			$tile = new MonsterSpawnerTile($world, new Vector3($x, $y, $z));
+			$world->addTile($tile);
+		}
+		if($tile instanceof MonsterSpawnerTile){
+			$tile->readSaveData(CompoundTag::create()->setString("EntityIdentifier", $entity));
+			$tile->setDirty();
+		}
+	}
+
+	private function rememberSpawner(string $worldFolder, string $pieceKey) : void{
+		if(!$this->mineshaftSpawnerStates->markPlaced($worldFolder, $pieceKey)){
+			$this->logger->warning("The cave spider spawner state is only in memory; it may be placed again after restart if this corridor reaches another chunk.");
 		}
 	}
 

@@ -48,7 +48,7 @@ final class MineshaftPiecePlacer{
 
 	/**
 	 * @param list<array{x: float, y: float, z: float, lootTable: string, lootSeed: int}> $minecarts
-	 * @param list<array{x: int, y: int, z: int, entity: string}>|null $spawners
+	 * @param list<array{x: int, y: int, z: int, entity: string, pieceKey: string, minX: int, minY: int, minZ: int, maxX: int, maxY: int, maxZ: int}>|null $spawners
 	 */
 	public function place(Chunk $chunk, int $chunkX, int $chunkZ, PlacedPiece $piece, VanillaDecorationRandom $random, array &$minecarts, ?array &$spawners = null) : void{
 		$data = $piece->mineshaftData;
@@ -164,7 +164,7 @@ final class MineshaftPiecePlacer{
 
 	/**
 	 * @param list<array{x: float, y: float, z: float, lootTable: string, lootSeed: int}> $minecarts
-	 * @param list<array{x: int, y: int, z: int, entity: string}>|null $spawners
+	 * @param list<array{x: int, y: int, z: int, entity: string, pieceKey: string, minX: int, minY: int, minZ: int, maxX: int, maxY: int, maxZ: int}>|null $spawners
 	 */
 	private function corridor(Chunk $chunk, int $chunkX, int $chunkZ, PlacedPiece $piece, MineshaftPieceData $data, VanillaDecorationRandom $random, int $planks, int $log, int $fence, int $fenceWest, int $fenceEast, array &$minecarts, ?array &$spawners) : void{
 		$direction = $data->direction & 3;
@@ -236,10 +236,24 @@ final class MineshaftPiecePlacer{
 				$spiderZ = $z - 1 + $random->nextBoundedInt(3);
 				if($this->insideLocalChunk($chunkX, $chunkZ, $piece, $data, 1, 0, $spiderZ)
 					&& $this->isInteriorLocal($chunk, $chunkX, $chunkZ, $piece, $data, 1, 0, $spiderZ)){
-					$this->setLocal($chunk, $chunkX, $chunkZ, $piece, $data, 1, 0, $spiderZ, $this->spawner);
 					[$spawnerX, $spawnerY, $spawnerZ] = $this->worldPosition($piece, $data, 1, 0, $spiderZ);
 					if($spawners !== null){
-						$spawners[] = ["x" => $spawnerX, "y" => $spawnerY, "z" => $spawnerZ, "entity" => "minecraft:cave_spider"];
+						$spawners[] = [
+							"x" => $spawnerX,
+							"y" => $spawnerY,
+							"z" => $spawnerZ,
+							"entity" => "minecraft:cave_spider",
+							"pieceKey" => $this->pieceKey($piece, $data),
+							"minX" => $piece->x,
+							"minY" => $data->minY,
+							"minZ" => $piece->z,
+							"maxX" => $piece->x + $piece->template->sizeX - 1,
+							"maxY" => $data->maxY,
+							"maxZ" => $piece->z + $piece->template->sizeZ - 1,
+						];
+					}else{
+						//Direct placer probes without a main-thread state store still model the block.
+						$this->setLocal($chunk, $chunkX, $chunkZ, $piece, $data, 1, 0, $spiderZ, $this->spawner);
 					}
 					$spiderPlaced = true;
 				}
@@ -298,6 +312,20 @@ final class MineshaftPiecePlacer{
 				$this->pillarOrChain($chunk, $chunkX, $chunkZ, $piece, $data, $x, -1, $z, $log, $fence);
 			}
 		}
+	}
+
+	private function pieceKey(PlacedPiece $piece, MineshaftPieceData $data) : string{
+		return implode(":", [
+			$data->startX,
+			$data->startZ,
+			$data->type,
+			$piece->x,
+			$data->minY,
+			$piece->z,
+			$piece->template->sizeX,
+			$data->maxY - $data->minY + 1,
+			$piece->template->sizeZ,
+		]);
 	}
 
 	private function pillarOrChain(Chunk $chunk, int $chunkX, int $chunkZ, PlacedPiece $piece, MineshaftPieceData $data, int $x, int $y, int $z, int $log, int $fence) : void{
