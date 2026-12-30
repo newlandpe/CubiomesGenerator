@@ -7,10 +7,29 @@ namespace Newlandpe\CubiomesGenerator\structure\placement;
 use Cubiomes\WorldGenerator;
 use Newlandpe\CubiomesGenerator\generator\Dimension;
 use pocketmine\block\Block;
+use pocketmine\block\BaseRail;
+use pocketmine\block\BaseSign;
 use pocketmine\block\BaseCoral;
+use pocketmine\block\Candle;
+use pocketmine\block\Chain;
+use pocketmine\block\Chest;
+use pocketmine\block\CopperGrate;
+use pocketmine\block\EnderChest;
+use pocketmine\block\Fence;
+use pocketmine\block\FlowerPot;
+use pocketmine\block\Ladder;
+use pocketmine\block\Lantern;
+use pocketmine\block\Leaves;
+use pocketmine\block\MangroveRoots;
 use pocketmine\block\RuntimeBlockStateRegistry;
 use pocketmine\block\SeaPickle;
+use pocketmine\block\Slab;
+use pocketmine\block\Stair;
+use pocketmine\block\Thin;
+use pocketmine\block\Trapdoor;
 use pocketmine\block\VanillaBlocks;
+use pocketmine\block\Wall;
+use pocketmine\block\utils\SlabType;
 use pocketmine\world\format\Chunk;
 use pocketmine\world\format\PalettedBlockArray;
 use pocketmine\world\format\SubChunk;
@@ -112,23 +131,30 @@ final class StructurePlacer{
 					$wy = max($surface, self::SEA_LEVEL) + $y;
 				}elseif(($piece->flags & PlacedPiece::KEEP_AIR) !== 0 && $id === Block::EMPTY_STATE_ID){
 					continue;
-				}elseif(($piece->flags & PlacedPiece::FLOOD) !== 0 && $id === Block::EMPTY_STATE_ID && $wy <= self::SEA_LEVEL){
-					$existing = $chunk->getBlockStateId($wx & 15, $wy, $wz & 15);
-					if(in_array($existing, $floodKeepStates, true)){
+				}
+				$insideFlood = ($piece->flags & PlacedPiece::FLOOD) !== 0 && $wy <= self::SEA_LEVEL;
+				$existing = $insideFlood && $wy >= $this->minY && $wy <= $this->maxY
+					? $chunk->getBlockStateId($wx & 15, $wy, $wz & 15)
+					: null;
+				if($insideFlood && $id === Block::EMPTY_STATE_ID){
+					if($existing !== null && in_array($existing, $floodKeepStates, true)){
 						continue;
 					}
 					$id = $water;
 				}
 				if($wy >= $this->minY && $wy <= $this->maxY){
+					$subY = $wy >> 4;
+					$positionKey = (($wx & 15) << 8) | (($wy & 15) << 4) | ($wz & 15);
+					unset($wet[$subY][$positionKey]);
 					$chunk->setBlockStateId($wx & 15, $wy, $wz & 15, $id);
-					if(($piece->flags & PlacedPiece::FLOOD) !== 0 && $wy <= self::SEA_LEVEL && $this->needsWater($id)){
-						$wet[$wy >> 4][] = [$wx & 15, $wy & 15, $wz & 15];
+					if($insideFlood && $this->needsWater($id, $existing === $water)){
+						$wet[$subY][$positionKey] = [$wx & 15, $wy & 15, $wz & 15];
 					}
 				}
 			}
 		}
 		foreach($wet as $subY => $positions){
-			self::waterlog($chunk, $subY, $positions, $water);
+			self::waterlog($chunk, $subY, array_values($positions), $water);
 		}
 		if($hasMineshaft){
 			$this->mineshaftPlacer->finalizeChunk($chunk);
@@ -136,10 +162,33 @@ final class StructurePlacer{
 		return ["minecarts" => $minecarts, "spawners" => $spawners];
 	}
 
-	/** Coral and sea pickles die or leave a bubble of air without water in their own block. */
-	private function needsWater(int $stateId) : bool{
+	/** Waterlog water-capable blocks placed into existing water; coral and sea pickles always need water. */
+	private function needsWater(int $stateId, bool $existingWasWater) : bool{
 		$block = RuntimeBlockStateRegistry::getInstance()->fromStateId($stateId);
-		return $block instanceof BaseCoral || $block instanceof SeaPickle;
+		if($block instanceof BaseCoral || $block instanceof SeaPickle){
+			return true;
+		}
+		if(!$existingWasWater){
+			return false;
+		}
+		return $block instanceof BaseRail
+			|| $block instanceof BaseSign
+			|| $block instanceof Candle
+			|| $block instanceof Chain
+			|| $block instanceof Chest
+			|| $block instanceof CopperGrate
+			|| $block instanceof EnderChest
+			|| $block instanceof Fence
+			|| $block instanceof FlowerPot
+			|| $block instanceof Ladder
+			|| $block instanceof Lantern
+			|| $block instanceof Leaves
+			|| $block instanceof MangroveRoots
+			|| ($block instanceof Slab && $block->getSlabType() !== SlabType::DOUBLE)
+			|| $block instanceof Stair
+			|| $block instanceof Thin
+			|| $block instanceof Trapdoor
+			|| $block instanceof Wall;
 	}
 
 	/**
