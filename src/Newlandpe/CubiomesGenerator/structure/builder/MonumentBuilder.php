@@ -22,11 +22,15 @@ final class MonumentBuilder extends ProceduralStructureBuilder{
 	public function build(StructureRequest $request, Random $random) : array{
 		$x = $request->x;
 		$z = $request->z;
+		// Vanilla chooses the horizontal direction before it builds the room graph.
+		$rotation = $random->nextBoundedInt(4);
 		$sx = 58;
 		$sy = 23;
 		$sz = 58;
-		$px = $x + 8 - 29;
-		$pz = $z + 8 - 29;
+		// Cubiomes returns the minimum block coordinate of the start chunk;
+		// MonumentBuilding anchors its 58x58 box at chunkMin - 29.
+		$px = $x - 29;
+		$pz = $z - 29;
 		if(!self::withinReach($px, $pz, $sx, $sz, $x + 8, $z + 8, 48)){
 			return [];
 		}
@@ -378,8 +382,7 @@ final class MonumentBuilder extends ProceduralStructureBuilder{
 			$c->set($lx, 22, $lz, $lantern);
 		}
 
-		$rot = $random->nextBoundedInt(4);
-		return [new PlacedPiece($c->toTemplate($rot), $px, 39, $pz, PlacedPiece::FLOOD | PlacedPiece::FOUNDATION, $prismarine)];
+		return [new PlacedPiece($c->toOrientedTemplate($rotation), $px, 39, $pz, PlacedPiece::FLOOD | PlacedPiece::FOUNDATION, $prismarine)];
 	}
 
 	private function decorateRoom(PieceCanvas $c, int $x0, int $y0, int $z0, Random $random, int $bricks, int $dark, int $lantern) : void{
