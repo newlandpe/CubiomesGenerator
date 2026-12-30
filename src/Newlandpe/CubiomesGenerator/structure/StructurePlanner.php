@@ -86,7 +86,7 @@ final class StructurePlanner{
 			"desert_pyramid" => new DesertPyramidBuilder($native, $seed),
 			"jungle_temple" => new JungleTempleBuilder($native, $seed),
 			"swamp_hut" => new SwampHutBuilder($native),
-			"monument" => new MonumentBuilder($native),
+			"monument" => new MonumentBuilder($native, $seed),
 			"mineshaft" => new MineshaftBuilder($native),
 			"stronghold" => new StrongholdBuilder($native),
 			"abandoned_camp" => new AbandonedCampBuilder($native),

@@ -4,425 +4,1227 @@ declare(strict_types=1);
 
 namespace Newlandpe\CubiomesGenerator\structure\builder;
 
+use Cubiomes\WorldGenerator;
 use Newlandpe\CubiomesGenerator\structure\StructureRequest;
 use Newlandpe\CubiomesGenerator\structure\placement\PlacedPiece;
+use Newlandpe\CubiomesGenerator\structure\VanillaDecorationRandom;
+use pocketmine\block\Block;
 use pocketmine\block\VanillaBlocks;
 use pocketmine\utils\Random;
-use function array_pop;
-use function count;
 
-/**
- * Vanilla OceanMonumentPieces layout (58x23x58): built inside-out so the
- * interior 5x3x5 labyrinth, wet sponge rooms, and gold core vault can never
- * breach the outer colonnade walls, twin front wings, stepped pyramid shell,
- * entrance portico, or penthouse.
- */
+/** Java 1.21.1 OceanMonumentPieces layout. */
 final class MonumentBuilder extends ProceduralStructureBuilder{
 
+	private const WIDTH = 58;
+	private const HEIGHT = 23;
+	private const DEPTH = 58;
+
+	public function __construct(WorldGenerator $native, private readonly int $worldSeed = 0){
+		parent::__construct($native);
+	}
+
 	public function build(StructureRequest $request, Random $random) : array{
-		$x = $request->x;
-		$z = $request->z;
-		// Vanilla chooses the horizontal direction before it builds the room graph.
-		$rotation = $random->nextBoundedInt(4);
-		$sx = 58;
-		$sy = 23;
-		$sz = 58;
-		// Cubiomes returns the minimum block coordinate of the start chunk;
-		// MonumentBuilding anchors its 58x58 box at chunkMin - 29.
-		$px = $x - 29;
-		$pz = $z - 29;
-		if(!self::withinReach($px, $pz, $sx, $sz, $x + 8, $z + 8, 48)){
+		$rotation = $random->nextBoundedInt(4); // Direction.Plane.HORIZONTAL: north, east, south, west
+		$x = $request->x - 29;
+		$z = $request->z - 29;
+		if(!self::withinReach($x, $z, self::WIDTH, self::DEPTH, $request->x + 8, $request->z + 8, 48)){
 			return [];
 		}
 
-		$prismarine = VanillaBlocks::PRISMARINE()->getStateId();
-		$bricks = VanillaBlocks::PRISMARINE_BRICKS()->getStateId();
+		$base = VanillaBlocks::PRISMARINE()->getStateId();
+		$light = VanillaBlocks::PRISMARINE_BRICKS()->getStateId();
 		$dark = VanillaBlocks::DARK_PRISMARINE()->getStateId();
-		$lantern = VanillaBlocks::SEA_LANTERN()->getStateId();
-		$gold = VanillaBlocks::GOLD()->getStateId();
-		$wetSponge = VanillaBlocks::SPONGE()->setWet(true)->getStateId();
+		$lamp = VanillaBlocks::SEA_LANTERN()->getStateId();
 		$water = VanillaBlocks::WATER()->getStateId();
+		$gold = VanillaBlocks::GOLD()->getStateId();
+		$sponge = VanillaBlocks::SPONGE()->setWet(true)->getStateId();
+		$canvas = new PieceCanvas(self::WIDTH, self::HEIGHT, self::DEPTH);
+		$canvas->fill(0, 0, 0, self::WIDTH - 1, self::HEIGHT - 1, self::DEPTH - 1, Block::EMPTY_STATE_ID);
 
-		$c = new PieceCanvas($sx, $sy, $sz);
+		// MonumentBuilding.postProcess, in vanilla piece order.
+		$this->generateWing($canvas, false, 0, $base, $light, $dark, $lamp);
+		$this->generateWing($canvas, true, 33, $base, $light, $dark, $lamp);
+		$this->generateEntranceArches($canvas, $light, $dark, $lamp);
+		$this->generateEntranceWall($canvas, $base, $light, $dark);
+		$this->generateRoofPiece($canvas, $base, $light, $dark, $lamp);
+		$this->generateLowerWall($canvas, $base, $light, $dark, $lamp);
+		$this->generateMiddleWall($canvas, $base, $light, $dark, $lamp);
+		$this->generateUpperWall($canvas, $base, $light, $dark, $lamp);
+		$this->generateDefaultFloors($canvas, $light);
 
-		// 1. Ocean-floor stilts at y = 0 (unset cells leave seafloor open so TerrainAdapter extends only piers)
-		foreach([[0, 0], [54, 0], [0, 54], [54, 54]] as [$cx, $cz]){
-			$c->fill($cx, 0, $cz, $cx + 3, 0, $cz + 3, $prismarine);
+		$rooms = $this->generateRoomGraph($random);
+		$this->generateRoomPieces($canvas, $rooms, $random, $rotation, $x, $z, $base, $light, $dark, $lamp, $water, $gold, $sponge);
+
+		return [new PlacedPiece(
+			$canvas->toOrientedTemplate($rotation),
+			$x,
+			39,
+			$z,
+			PlacedPiece::FLOOD,
+		)];
+	}
+
+	/** generateWing(boolean,int,...) */
+	private function generateWing(PieceCanvas $c, bool $right, int $x, int $base, int $light, int $dark, int $lamp) : void{
+		$this->box($c, $x, 0, 0, $x + 24, 0, 20, $base);
+		$c->fill($x, 1, 0, $x + 24, 10, 20, Block::EMPTY_STATE_ID);
+		for($i = 0; $i < 4; ++$i){
+			$this->box($c, $x + $i, $i + 1, $i, $x + $i, $i + 1, 20, $light);
+			$this->box($c, $x + $i + 7, $i + 5, $i + 7, $x + $i + 7, $i + 5, 20, $light);
+			$this->box($c, $x + 17 - $i, $i + 5, $i + 7, $x + 17 - $i, $i + 5, 20, $light);
+			$this->box($c, $x + 24 - $i, $i + 1, $i, $x + 24 - $i, $i + 1, 20, $light);
+			$this->box($c, $x + $i + 1, $i + 1, $i, $x + 23 - $i, $i + 1, $i, $light);
+			$this->box($c, $x + $i + 8, $i + 5, $i + 7, $x + 16 - $i, $i + 5, $i + 7, $light);
 		}
-		foreach([7, 14, 21, 35, 42, 49] as $pxOff){
-			$c->fill($pxOff, 0, 0, $pxOff + 1, 0, 1, $prismarine);
-			$c->fill($pxOff, 0, 56, $pxOff + 1, 0, 57, $prismarine);
+		$this->box($c, $x + 4, 4, 4, $x + 6, 4, 20, $base);
+		$this->box($c, $x + 7, 4, 4, $x + 17, 4, 6, $base);
+		$this->box($c, $x + 18, 4, 4, $x + 20, 4, 20, $base);
+		$this->box($c, $x + 11, 8, 11, $x + 13, 8, 20, $base);
+		foreach([12, 15, 18] as $z){
+			$c->set($x + 12, 9, $z, $light);
 		}
-		foreach([7, 14, 21, 28, 35, 42, 49] as $pzOff){
-			$c->fill(0, 0, $pzOff, 1, 0, $pzOff + 1, $prismarine);
-			$c->fill(56, 0, $pzOff, 57, 0, $pzOff + 1, $prismarine);
+		$outer = $right ? $x + 19 : $x + 5;
+		$inner = $right ? $x + 5 : $x + 19;
+		for($i = 20; $i >= 5; $i -= 3){
+			$c->set($outer, 5, $i, $light);
 		}
-		foreach([14, 28, 42] as $gx){
-			foreach([14, 28, 42] as $gz){
-				$c->fill($gx, 0, $gz, $gx + 1, 0, $gz + 1, $prismarine);
+		for($i = 19; $i >= 7; $i -= 3){
+			$c->set($inner, 5, $i, $light);
+		}
+		for($i = 0; $i < 4; ++$i){
+			$px = $right ? $x + 24 - (17 - $i * 3) : $x + 17 - $i * 3;
+			$c->set($px, 5, 5, $light);
+		}
+		$c->set($inner, 5, 5, $light);
+		$this->box($c, $x + 11, 1, 12, $x + 13, 7, 12, $base);
+		$this->box($c, $x + 12, 1, 11, $x + 12, 7, 13, $base);
+	}
+
+	/** generateEntranceArchs(...) */
+	private function generateEntranceArches(PieceCanvas $c, int $light, int $dark, int $lamp) : void{
+		$this->box($c, 25, 0, 0, 32, 8, 20, Block::EMPTY_STATE_ID);
+		for($i = 0; $i < 4; ++$i){
+			$this->box($c, 24, 2, 5 + $i * 4, 24, 4, 5 + $i * 4, $light);
+			$this->box($c, 22, 4, 5 + $i * 4, 23, 4, 5 + $i * 4, $light);
+			$c->set(25, 5, 5 + $i * 4, $light);
+			$c->set(26, 6, 5 + $i * 4, $light);
+			$c->set(26, 5, 5 + $i * 4, $lamp);
+			$this->box($c, 33, 2, 5 + $i * 4, 33, 4, 5 + $i * 4, $light);
+			$this->box($c, 34, 4, 5 + $i * 4, 35, 4, 5 + $i * 4, $light);
+			$c->set(32, 5, 5 + $i * 4, $light);
+			$c->set(31, 6, 5 + $i * 4, $light);
+			$c->set(31, 5, 5 + $i * 4, $lamp);
+			$this->box($c, 27, 6, 5 + $i * 4, 30, 6, 5 + $i * 4, $this->baseState());
+		}
+	}
+
+	/** generateEntranceWall(...) */
+	private function generateEntranceWall(PieceCanvas $c, int $base, int $light, int $dark) : void{
+		$this->box($c, 15, 0, 21, 42, 0, 21, $base);
+		$this->box($c, 26, 1, 21, 31, 3, 21, Block::EMPTY_STATE_ID);
+		$this->box($c, 21, 12, 21, 36, 12, 21, $base);
+		$this->box($c, 17, 11, 21, 40, 11, 21, $base);
+		$this->box($c, 16, 10, 21, 41, 10, 21, $base);
+		$this->box($c, 15, 7, 21, 42, 9, 21, $base);
+		$this->box($c, 16, 6, 21, 41, 6, 21, $base);
+		$this->box($c, 17, 5, 21, 40, 5, 21, $base);
+		$this->box($c, 21, 4, 21, 36, 4, 21, $base);
+		$this->box($c, 22, 3, 21, 26, 3, 21, $base);
+		$this->box($c, 31, 3, 21, 35, 3, 21, $base);
+		$this->box($c, 23, 2, 21, 25, 2, 21, $base);
+		$this->box($c, 32, 2, 21, 34, 2, 21, $base);
+		$this->box($c, 28, 4, 20, 29, 4, 21, $light);
+		foreach([[27, 3], [30, 3], [26, 2], [31, 2], [25, 1], [32, 1]] as [$x, $y]){
+			$c->set($x, $y, 21, $light);
+		}
+		for($i = 0; $i < 7; ++$i){
+			$c->set(28 - $i, 6 + $i, 21, $dark);
+			$c->set(29 + $i, 6 + $i, 21, $dark);
+		}
+		for($i = 0; $i < 4; ++$i){
+			$c->set(28 - $i, 9 + $i, 21, $dark);
+			$c->set(29 + $i, 9 + $i, 21, $dark);
+		}
+		$c->set(28, 12, 21, $dark);
+		$c->set(29, 12, 21, $dark);
+		for($i = 0; $i < 3; ++$i){
+			foreach([22 - $i * 2, 35 + $i * 2] as $x){
+				$c->set($x, 8, 21, $dark);
+				$c->set($x, 9, 21, $dark);
 			}
 		}
-
-		// 2. Base platform (y = 1..2) with recessed front courtyard
-		$c->fill(0, 1, 0, 57, 2, 57, $prismarine);
-		$c->fill(23, 1, 0, 34, 2, 9, $water);
-		$c->fill(24, 1, 4, 33, 1, 9, $prismarine);
-		$c->fill(23, 2, 4, 23, 2, 9, $bricks);
-		$c->fill(34, 2, 4, 34, 2, 9, $bricks);
-
-		// 3. Interior 5x3x5 room labyrinth strictly inside the pyramid envelope
-		// Front wing sides (gx in {0,1,3,4}, gz=0) belong to the twin front wing halls instead of rooms.
-		/** @var array<string, array{int, int, int}> $rooms */
-		$rooms = [];
-		for($gy = 0; $gy < 3; ++$gy){
-			$minX = $gy === 2 ? 1 : 0;
-			$maxX = $gy === 2 ? 3 : 4;
-			$minZ = $gy === 0 ? 0 : 1;
-			$maxZ = $gy === 2 ? 3 : 4;
-			for($gx = $minX; $gx <= $maxX; ++$gx){
-				for($gz = $minZ; $gz <= $maxZ; ++$gz){
-					if($gy === 0 && $gz === 0 && $gx !== 2){
-						continue;
-					}
-					$rooms["$gx,$gy,$gz"] = [$gx, $gy, $gz];
-					$x0 = 9 + $gx * 8;
-					$y0 = 2 + $gy * 4;
-					$z0 = 11 + $gz * 8;
-					$c->fillHollow($x0, $y0, $z0, $x0 + 7, $y0 + 4, $z0 + 7, $prismarine, $water);
-					$this->decorateRoom($c, $x0, $y0, $z0, $random, $bricks, $dark, $lantern);
-				}
-			}
+		$this->box($c, 15, 13, 21, 42, 15, 21, Block::EMPTY_STATE_ID);
+		foreach([
+			[15, 1, 15, 6], [16, 1, 16, 5], [17, 1, 20, 4], [21, 1, 21, 3],
+			[22, 1, 22, 2], [23, 1, 24, 1], [42, 1, 42, 6], [41, 1, 41, 5],
+			[37, 1, 40, 4], [36, 1, 36, 3], [33, 1, 34, 1], [35, 1, 35, 2],
+		] as [$x0, $y0, $x1, $y1]){
+			$this->box($c, $x0, $y0, 21, $x1, $y1, 21, Block::EMPTY_STATE_ID);
 		}
+	}
 
-		// Connected labyrinth via randomized DFS spanning tree (only between existing room cells)
-		$visited = ["2,0,0" => true];
-		$stack = [[2, 0, 0]];
-		$dirs = [
-			[1, 0, 0], [-1, 0, 0],
-			[0, 0, 1], [0, 0, -1],
-			[0, 1, 0], [0, -1, 0],
-		];
-		while($stack !== []){
-			$cur = $stack[count($stack) - 1];
-			[$gx, $gy, $gz] = $cur;
-			$neighbors = [];
-			foreach($dirs as [$dx, $dy, $dz]){
-				$nx = $gx + $dx;
-				$ny = $gy + $dy;
-				$nz = $gz + $dz;
-				$key = "$nx,$ny,$nz";
-				if(isset($rooms[$key]) && !isset($visited[$key])){
-					$neighbors[] = [$nx, $ny, $nz, $dx, $dy, $dz];
-				}
-			}
-			if($neighbors === []){
-				array_pop($stack);
+	/** generateRoofPiece(...) */
+	private function generateRoofPiece(PieceCanvas $c, int $base, int $light, int $dark, int $lamp) : void{
+		$this->box($c, 21, 0, 22, 36, 0, 36, $base);
+		$this->box($c, 21, 1, 22, 36, 23, 36, Block::EMPTY_STATE_ID);
+		for($i = 0; $i < 4; ++$i){
+			$this->box($c, 21 + $i, 13 + $i, 21 + $i, 36 - $i, 13 + $i, 21 + $i, $light);
+			$this->box($c, 21 + $i, 13 + $i, 36 - $i, 36 - $i, 13 + $i, 36 - $i, $light);
+			$this->box($c, 21 + $i, 13 + $i, 22 + $i, 21 + $i, 13 + $i, 35 - $i, $light);
+			$this->box($c, 36 - $i, 13 + $i, 22 + $i, 36 - $i, 13 + $i, 35 - $i, $light);
+		}
+		$this->box($c, 25, 16, 25, 32, 16, 32, $base);
+		foreach([[25, 25], [32, 25], [25, 32], [32, 32]] as [$x, $z]){
+			$this->box($c, $x, 17, $z, $x, 19, $z, $light);
+		}
+		foreach([
+			[26,20,26,$light], [27,21,27,$light], [27,20,27,$lamp],
+			[26,20,31,$light], [27,21,30,$light], [27,20,30,$lamp],
+			[31,20,31,$light], [30,21,30,$light], [30,20,30,$lamp],
+			[31,20,26,$light], [30,21,27,$light], [30,20,27,$lamp],
+		] as [$x, $y, $z, $state]){
+			$c->set($x, $y, $z, $state);
+		}
+		$this->box($c, 28, 21, 27, 29, 21, 27, $base);
+		$this->box($c, 27, 21, 28, 27, 21, 29, $base);
+		$this->box($c, 28, 21, 30, 29, 21, 30, $base);
+		$this->box($c, 30, 21, 28, 30, 21, 29, $base);
+	}
+
+	/** generateLowerWall(...) */
+	private function generateLowerWall(PieceCanvas $c, int $base, int $light, int $dark, int $lamp) : void{
+		$this->box($c, 0, 0, 21, 6, 0, 57, $base);
+		$this->box($c, 0, 1, 21, 6, 7, 57, Block::EMPTY_STATE_ID);
+		$this->box($c, 4, 4, 21, 6, 4, 53, $base);
+		for($i = 0; $i < 4; ++$i){
+			$this->box($c, $i, $i + 1, 21, $i, $i + 1, 57 - $i, $light);
+		}
+		for($z = 23; $z < 53; $z += 3){
+			$c->set(5, 5, $z, $light);
+		}
+		$c->set(5, 5, 52, $light);
+		$this->box($c, 4, 1, 52, 6, 3, 52, $base);
+		$this->box($c, 5, 1, 51, 5, 3, 53, $base);
+		$this->box($c, 51, 0, 21, 57, 0, 57, $base);
+		$this->box($c, 51, 1, 21, 57, 7, 57, Block::EMPTY_STATE_ID);
+		$this->box($c, 51, 4, 21, 53, 4, 53, $base);
+		for($i = 0; $i < 4; ++$i){
+			$this->box($c, 57 - $i, $i + 1, 21, 57 - $i, $i + 1, 57 - $i, $light);
+		}
+		for($z = 23; $z < 53; $z += 3){
+			$c->set(52, 5, $z, $light);
+		}
+		$c->set(52, 5, 52, $light);
+		$this->box($c, 51, 1, 52, 53, 3, 52, $base);
+		$this->box($c, 52, 1, 51, 52, 3, 53, $base);
+		$this->box($c, 7, 0, 51, 50, 0, 57, $base);
+		$this->box($c, 7, 1, 51, 50, 10, 57, Block::EMPTY_STATE_ID);
+		for($i = 0; $i < 4; ++$i){
+			$this->box($c, $i + 1, $i + 1, 57 - $i, 56 - $i, $i + 1, 57 - $i, $light);
+		}
+	}
+
+	/** generateMiddleWall(...) */
+	private function generateMiddleWall(PieceCanvas $c, int $base, int $light, int $dark, int $lamp) : void{
+		$this->box($c, 7, 0, 21, 13, 0, 50, $base);
+		$this->box($c, 7, 1, 21, 13, 10, 50, Block::EMPTY_STATE_ID);
+		$this->box($c, 11, 8, 21, 13, 8, 53, $base);
+		for($i = 0; $i < 4; ++$i){
+			$this->box($c, $i + 7, $i + 5, 21, $i + 7, $i + 5, 54, $light);
+		}
+		for($z = 21; $z <= 45; $z += 3){
+			$c->set(12, 9, $z, $light);
+		}
+		$this->box($c, 44, 0, 21, 50, 0, 50, $base);
+		$this->box($c, 44, 1, 21, 50, 10, 50, Block::EMPTY_STATE_ID);
+		$this->box($c, 44, 8, 21, 46, 8, 53, $base);
+		for($i = 0; $i < 4; ++$i){
+			$this->box($c, 50 - $i, $i + 5, 21, 50 - $i, $i + 5, 54, $light);
+		}
+		for($z = 21; $z <= 45; $z += 3){
+			$c->set(45, 9, $z, $light);
+		}
+		$this->box($c, 14, 0, 44, 43, 0, 50, $base);
+		$this->box($c, 14, 1, 44, 43, 10, 50, Block::EMPTY_STATE_ID);
+		for($x = 12; $x <= 45; $x += 3){
+			$c->set($x, 9, 45, $light);
+			$c->set($x, 9, 52, $light);
+			if(!in_array($x, [12, 18, 24, 33, 39, 45], true)){
 				continue;
 			}
-			[$nx, $ny, $nz, $dx, $dy, $dz] = $neighbors[$random->nextBoundedInt(count($neighbors))];
-			$this->carveRoomPassage($c, $gx, $gy, $gz, $dx, $dy, $dz, $water, $dark);
-			$visited["$nx,$ny,$nz"] = true;
-			$stack[] = [$nx, $ny, $nz];
+			foreach([[9,47],[9,50],[10,45],[10,46],[10,51],[10,52],[11,47],[11,50],[12,48],[12,49]] as [$y, $z]){
+				$c->set($x, $y, $z, $light);
+			}
 		}
-
-		// EntryRoom (2, 0, 0) grand foyer (x=25..32, y=2..6, z=11..18)
-		$c->fill(26, 3, 12, 31, 5, 17, $water);
-		$c->fill(25, 2, 11, 32, 2, 18, $prismarine);
-		foreach([[26, 12], [31, 12], [26, 17], [31, 17]] as [$px1, $pz1]){
-			$c->fill($px1, 3, $pz1, $px1, 5, $pz1, $dark);
-			$c->set($px1, 5, $pz1, $lantern);
+		for($i = 0; $i < 3; ++$i){
+			$this->box($c, 8 + $i, 5 + $i, 54, 49 - $i, 5 + $i, 54, $base);
 		}
-		// Ensure foyer links cleanly back into the main lower hall (2, 0, 1)
-		$c->fill(28, 3, 18, 29, 5, 19, $water);
+		$this->box($c, 11, 8, 54, 46, 8, 54, $light);
+		$this->box($c, 14, 8, 44, 43, 8, 53, $base);
+	}
 
-		// Dual wet-sponge rooms on gy = 2: (1, 2, 1) and (3, 2, 3)
-		foreach([[1, 2, 1], [3, 2, 3]] as [$sgx, $sgy, $sgz]){
-			$x0 = 9 + $sgx * 8;
-			$y0 = 2 + $sgy * 4;
-			$z0 = 11 + $sgz * 8;
-			$c->fill($x0 + 1, $y0, $z0 + 1, $x0 + 6, $y0, $z0 + 6, $dark);
-			$c->fill($x0 + 1, $y0 + 1, $z0 + 1, $x0 + 6, $y0 + 3, $z0 + 6, $water);
-			$c->fill($x0 + 1, $y0 + 3, $z0 + 1, $x0 + 6, $y0 + 3, $z0 + 6, $wetSponge);
-			for($lx = $x0 + 1; $lx <= $x0 + 6; ++$lx){
-				for($lz = $z0 + 1; $lz <= $z0 + 6; ++$lz){
-					if((($lx + $lz) & 1) === 0){
-						$c->set($lx, $y0 + 2, $lz, $wetSponge);
+	/** generateUpperWall(...) */
+	private function generateUpperWall(PieceCanvas $c, int $base, int $light, int $dark, int $lamp) : void{
+		$this->box($c, 14, 0, 21, 20, 0, 43, $base);
+		$this->box($c, 14, 1, 22, 20, 14, 43, Block::EMPTY_STATE_ID);
+		$this->box($c, 18, 12, 22, 20, 12, 39, $base);
+		$this->box($c, 18, 12, 21, 20, 12, 21, $light);
+		for($i = 0; $i < 4; ++$i){
+			$this->box($c, $i + 14, $i + 9, 21, $i + 14, $i + 9, 43 - $i, $light);
+		}
+		for($z = 23; $z <= 39; $z += 3){
+			$c->set(19, 13, $z, $light);
+		}
+		$this->box($c, 37, 0, 21, 43, 0, 43, $base);
+		$this->box($c, 37, 1, 22, 43, 14, 43, Block::EMPTY_STATE_ID);
+		$this->box($c, 37, 12, 22, 39, 12, 39, $base);
+		$this->box($c, 37, 12, 21, 39, 12, 21, $light);
+		for($i = 0; $i < 4; ++$i){
+			$this->box($c, 43 - $i, $i + 9, 21, 43 - $i, $i + 9, 43 - $i, $light);
+		}
+		for($z = 23; $z <= 39; $z += 3){
+			$c->set(38, 13, $z, $light);
+		}
+		$this->box($c, 21, 0, 37, 36, 0, 43, $base);
+		$this->box($c, 21, 1, 37, 36, 14, 43, Block::EMPTY_STATE_ID);
+		$this->box($c, 21, 12, 37, 36, 12, 39, $base);
+		for($i = 0; $i < 4; ++$i){
+			$this->box($c, 15 + $i, $i + 9, 43 - $i, 42 - $i, $i + 9, 43 - $i, $light);
+		}
+		for($x = 21; $x <= 36; $x += 3){
+			$c->set($x, 13, 38, $light);
+		}
+	}
+
+	/** generateDefaultFloor(...) */
+	private function generateDefaultFloors(PieceCanvas $c, int $light) : void{
+		for($x = 0; $x < 7; ++$x){
+			$z = 0;
+			while($z < 7){
+				if($z === 0 && $x === 3){
+					$z = 6;
+				}
+				for($dx = 0; $dx < 4; ++$dx){
+					for($dz = 0; $dz < 4; ++$dz){
+						$c->set($x * 9 + $dx, 0, $z * 9 + $dz, $light);
 					}
 				}
+				$z += $x === 0 || $x === 6 ? 1 : 6;
 			}
-			$c->set($x0 + 1, $y0 + 1, $z0 + 1, $lantern);
-			$c->set($x0 + 6, $y0 + 1, $z0 + 6, $lantern);
+		}
+	}
+
+	/** @return array{rooms: array<int, array{grid: array{int, int, int}|null, neighbors: array<int, int|null>, open: array<int, bool>, claimed: bool, source: bool}>, order: list<int>, core: int} */
+	private function generateRoomGraph(Random $random) : array{
+		$rooms = [];
+		for($y = 0; $y < 2; ++$y){
+			for($z = 0; $z < 4; ++$z){
+				for($x = 0; $x < 5; ++$x){
+					$id = self::roomIndex($x, $y, $z);
+					$rooms[$id] = self::emptyRoom([$x, $y, $z]);
+				}
+			}
+		}
+		for($z = 0; $z < 2; ++$z){
+			for($x = 1; $x < 4; ++$x){
+				$id = self::roomIndex($x, 2, $z);
+				$rooms[$id] = self::emptyRoom([$x, 2, $z]);
+			}
 		}
 
-		// Central CoreRoom (16x9x16 at x=21..36, y=2..10, z=23..38) with 8-gold vault
-		$c->fillHollow(21, 2, 23, 36, 10, 38, $bricks, $water);
-		foreach([[22, 24], [35, 24], [22, 37], [35, 37]] as [$lx, $lz]){
-			$c->fill($lx, 3, $lz, $lx, 9, $lz, $dark);
-			$c->set($lx, 5, $lz, $lantern);
-			$c->set($lx, 8, $lz, $lantern);
-		}
-		// 4 arched doorways connecting CoreRoom into the surrounding labyrinth
-		$c->fill(28, 3, 23, 29, 6, 23, $water);
-		$c->fill(28, 3, 38, 29, 6, 38, $water);
-		$c->fill(21, 3, 30, 21, 6, 31, $water);
-		$c->fill(36, 3, 30, 36, 6, 31, $water);
-		// Corner legs under 4x4x4 dark prismarine vault encasing 2x2x2 gold core (8 blocks)
-		foreach([[27, 29], [30, 29], [27, 32], [30, 32]] as [$vx, $vz]){
-			$c->fill($vx, 3, $vz, $vx, 4, $vz, $dark);
-		}
-		$c->fill(27, 5, 29, 30, 8, 32, $dark);
-		$c->fill(28, 6, 30, 29, 7, 31, $gold);
-
-		// 4. Lower main body exterior hull (y = 3..8) built around the room grid
-		// Solid inner backing (x=2, x=55, z=55) ensures zero holes on any side or rear face.
-		$c->fill(2, 3, 22, 2, 8, 55, $prismarine);
-		$c->fill(1, 3, 22, 1, 8, 56, $bricks);
-		$c->fill(55, 3, 22, 55, 8, 55, $prismarine);
-		$c->fill(56, 3, 22, 56, 8, 56, $bricks);
-		$c->fill(2, 3, 55, 55, 8, 55, $prismarine);
-		$c->fill(1, 3, 56, 56, 8, 56, $bricks);
-		// Exterior recessed colonnade ribs, dark trim bands, and sea-lantern accents
-		for($lz = 22; $lz <= 57; ++$lz){
-			if(($lz % 4) === 0){
-				$c->fill(0, 3, $lz, 0, 8, $lz, $bricks);
-				$c->fill(57, 3, $lz, 57, 8, $lz, $bricks);
-			}else{
-				$c->fill(0, 4, $lz, 0, 7, $lz, $water);
-				$c->fill(57, 4, $lz, 57, 7, $lz, $water);
-				if(($lz % 8) === 2){
-					$c->set(0, 7, $lz, $lantern);
-					$c->set(57, 7, $lz, $lantern);
-				}
-			}
-			$c->set(0, 3, $lz, $dark);
-			$c->set(0, 8, $lz, $dark);
-			$c->set(57, 3, $lz, $dark);
-			$c->set(57, 8, $lz, $dark);
-		}
-		for($lx = 0; $lx <= 57; ++$lx){
-			if(($lx % 4) === 0){
-				$c->fill($lx, 3, 57, $lx, 8, 57, $bricks);
-			}else{
-				$c->fill($lx, 4, 57, $lx, 7, 57, $water);
-				if(($lx % 8) === 2){
-					$c->set($lx, 7, 57, $lantern);
-				}
-			}
-			$c->set($lx, 3, 57, $dark);
-			$c->set($lx, 8, 57, $dark);
-		}
-		// Solid rear corner pylons
-		$c->fill(0, 3, 55, 2, 8, 57, $bricks);
-		$c->fill(55, 3, 55, 57, 8, 57, $bricks);
-		foreach([3, 8] as $ty){
-			$c->fill(0, $ty, 55, 2, $ty, 57, $dark);
-			$c->fill(55, $ty, 55, 57, $ty, 57, $dark);
-		}
-		// Solid collar deck at y = 8 bridging outer hull to room grid, plus transition cap over EntryRoom
-		$c->fill(0, 8, 22, 9, 8, 57, $bricks);
-		$c->fill(48, 8, 22, 57, 8, 57, $bricks);
-		$c->fill(0, 8, 50, 57, 8, 57, $bricks);
-		$c->fill(0, 8, 22, 0, 8, 57, $dark);
-		$c->fill(57, 8, 22, 57, 8, 57, $dark);
-		$c->fill(0, 8, 57, 57, 8, 57, $dark);
-		$c->fill(22, 7, 11, 35, 8, 19, $bricks);
-
-		// 5. Twin front wings (x=0..22 and x=35..57, z=0..22) with colonnades and stepped roofs
-		foreach([0, 35] as $wx){
-			$isLeft = $wx === 0;
-			$outerX = $isLeft ? 0 : 57;
-			$innerFace = $isLeft ? 22 : 35;
-			$c->fill($wx, 3, 0, $wx + 22, 8, 22, $bricks);
-			$c->fill($wx + 3, 3, 3, $wx + 19, 8, 19, $water);
-			// Solid 3x3 corner pylons with dark trim
-			foreach([[$wx, 0], [$wx + 20, 0], [$wx, 20], [$wx + 20, 20]] as [$px1, $pz1]){
-				$c->fill($px1, 3, $pz1, $px1 + 2, 8, $pz1 + 2, $bricks);
-				$c->fill($px1, 3, $pz1, $px1 + 2, 3, $pz1 + 2, $dark);
-				$c->fill($px1, 8, $pz1, $px1 + 2, 8, $pz1 + 2, $dark);
-			}
-			// Recessed colonnade arches along courtyard inner face
-			for($lz = 4; $lz <= 18; ++$lz){
-				if((($lz - 4) % 3) !== 0){
-					$c->fill($innerFace, 3, $lz, $innerFace, 7, $lz, $water);
-					if((($lz - 4) % 3) === 1){
-						$c->set($innerFace, 8, $lz, $lantern);
-					}
-				}else{
-					$c->fill($innerFace, 3, $lz, $innerFace, 8, $lz, $dark);
-				}
-			}
-			// Recessed bays on front facade (z = 0) and outer flank (x = outerX)
-			for($lx = $wx + 4; $lx <= $wx + 18; ++$lx){
-				if((($lx - $wx) % 4) === 0){
-					$c->fill($lx, 3, 0, $lx, 8, 0, $dark);
-				}else{
-					$c->fill($lx, 4, 0, $lx, 7, 0, $water);
-					if((($lx - $wx) % 8) === 2){
-						$c->set($lx, 7, 0, $lantern);
-					}
-				}
-			}
-			for($lz = 4; $lz <= 18; ++$lz){
-				if(($lz % 4) === 0){
-					$c->fill($outerX, 3, $lz, $outerX, 8, $lz, $dark);
-				}else{
-					$c->fill($outerX, 4, $lz, $outerX, 7, $lz, $water);
-					if(($lz % 8) === 2){
-						$c->set($outerX, 7, $lz, $lantern);
-					}
-				}
-			}
-			// Clean 4x4 archway connecting wing hall into lower room (0,0,1) or (4,0,1)
-			$archX = $isLeft ? 10 : 44;
-			$c->fill($archX, 3, 19, $archX + 3, 6, 22, $water);
-			$c->set($archX, 7, 19, $lantern);
-			$c->set($archX + 3, 7, 19, $lantern);
-			// Stepped sloped wing roof (y = 9..12) merging smoothly into main pyramid
-			$c->fill($wx, 9, 0, $wx + 22, 9, 22, $bricks);
-			$c->fill($wx + 1, 10, 1, $wx + 21, 10, 21, $bricks);
-			$c->fill($wx + 2, 11, 2, $wx + 20, 11, 20, $prismarine);
-			$c->fill($wx + 3, 12, 3, $wx + 19, 12, 19, $bricks);
-			$c->fill($wx + 3, 12, 3, $wx + 19, 12, 3, $dark);
-			$c->fill($wx + 3, 12, 19, $wx + 19, 12, 19, $dark);
-			$c->fill($wx + 3, 12, 3, $wx + 3, 12, 19, $dark);
-			$c->fill($wx + 19, 12, 3, $wx + 19, 12, 19, $dark);
-			$c->set($wx + 11, 11, 2, $lantern);
-			$c->set($wx + 2, 11, 2, $lantern);
-			$c->set($wx + 20, 11, 2, $lantern);
-		}
-
-		// 6. Stepped main pyramid shell (y = 9..17) with 3-block-thick borders (no gaps or missing faces)
-		$pyramidBounds = [
-			9 => [4, 53, 10, 53],
-			10 => [6, 51, 11, 51],
-			11 => [8, 49, 12, 49],
-			12 => [10, 47, 13, 47],
-			13 => [12, 45, 14, 45],
-			14 => [14, 43, 16, 43],
-			15 => [16, 41, 18, 41],
-			16 => [18, 39, 20, 39],
-			17 => [20, 37, 21, 37],
+		$directions = [
+			[0, -1, 0], [0, 1, 0], [0, 0, -1], [0, 0, 1], [-1, 0, 0], [1, 0, 0],
 		];
-		foreach($pyramidBounds as $y => [$minX, $maxX, $minZ, $maxZ]){
-			$mat = $y === 17 ? $dark : $bricks;
-			// Solid 3-block-thick perimeter rim so adjacent steps overlap horizontally
-			$c->fill($minX, $y, $minZ, $minX + 2, $y, $maxZ, $mat);
-			$c->fill($maxX - 2, $y, $minZ, $maxX, $y, $maxZ, $mat);
-			$c->fill($minX, $y, $minZ, $maxX, $y, $minZ + 2, $mat);
-			$c->fill($minX, $y, $maxZ - 2, $maxX, $y, $maxZ, $mat);
-			// Solid roof ceiling layers above gy = 2 rooms (y = 15..17)
-			if($y >= 15){
-				$c->fill($minX + 1, $y, $minZ + 1, $maxX - 1, $y, $maxZ - 1, $y === 17 ? $dark : $prismarine);
+		$opposites = [1, 0, 3, 2, 5, 4];
+		foreach($rooms as $id => $room){
+			[$x, $y, $z] = $room['grid'];
+			foreach($directions as $dir => [$dx, $dy, $dz]){
+				$nx = $x + $dx;
+				$ny = $y + $dy;
+				$nz = $z + $dz;
+				if($nx < 0 || $nx >= 5 || $ny < 0 || $ny >= 3 || $nz < 0 || $nz >= 5){
+					continue;
+				}
+				$neighbor = self::roomIndex($nx, $ny, $nz);
+				if(!isset($rooms[$neighbor])){
+					continue;
+				}
+				// Vanilla reverses north/south when connecting the room-grid z axis.
+				$linkDir = $nz === $z ? $dir : $opposites[$dir];
+				$this->connectRooms($rooms, $id, $linkDir, $neighbor, $opposites);
 			}
-			// Vertical dark prismarine ribs every 4 blocks along each step's outer faces
-			for($p = $minX; $p <= $maxX; $p += 4){
-				$c->set($p, $y, $minZ, $dark);
-				$c->set($p, $y, $maxZ, $dark);
+		}
+
+		$top = 1003;
+		$leftWing = 1001;
+		$rightWing = 1002;
+		$rooms[$top] = self::emptyRoom(null);
+		$rooms[$leftWing] = self::emptyRoom(null);
+		$rooms[$rightWing] = self::emptyRoom(null);
+		$this->connectRooms($rooms, self::roomIndex(2, 2, 0), 1, $top, $opposites);
+		$this->connectRooms($rooms, self::roomIndex(0, 1, 0), 3, $leftWing, $opposites);
+		$this->connectRooms($rooms, self::roomIndex(4, 1, 0), 3, $rightWing, $opposites);
+		$rooms[$top]['claimed'] = true;
+		$rooms[$leftWing]['claimed'] = true;
+		$rooms[$rightWing]['claimed'] = true;
+
+		$core = self::roomIndex($random->nextBoundedInt(4), 0, 2);
+		$coreEast = $rooms[$core]['neighbors'][5];
+		$coreNorth = $rooms[$core]['neighbors'][2];
+		$coreEastNorth = $rooms[$coreEast]['neighbors'][2];
+		$coreUp = $rooms[$core]['neighbors'][1];
+		$rooms[$core]['claimed'] = true;
+		foreach([$coreEast, $coreNorth, $coreEastNorth, $coreUp, $rooms[$coreEast]['neighbors'][1], $rooms[$coreNorth]['neighbors'][1], $rooms[$coreEastNorth]['neighbors'][1]] as $id){
+			$rooms[$id]['claimed'] = true;
+		}
+		$source = self::roomIndex(2, 0, 0);
+		$rooms[$source]['source'] = true;
+
+		foreach($rooms as $id => $room){
+			foreach($room['neighbors'] as $direction => $neighbor){
+				$rooms[$id]['open'][$direction] = $neighbor !== null;
 			}
-			for($p = $minZ; $p <= $maxZ; $p += 4){
-				$c->set($minX, $y, $p, $dark);
-				$c->set($maxX, $y, $p, $dark);
+		}
+		foreach([1001, 1002] as $wingId){
+			$rooms[$wingId]['open'] = array_fill(0, 6, false);
+		}
+
+		// OceanMonumentPieces shuffles the room array in ascending array-index
+		// order. roomIndex is y * 25 + z * 5 + x, so iterating x/z/y here
+		// changes the shuffle input and, in turn, the room layout.
+		$order = [];
+		for($id = 0; $id < 75; ++$id){
+			if(isset($rooms[$id])){
+				$order[] = $id;
 			}
-			// Sea-lantern corner and mid-wall cornice accents
-			if($y === 10 || $y === 14 || $y === 17){
-				$c->set($minX, $y, $minZ, $lantern);
-				$c->set($maxX, $y, $minZ, $lantern);
-				$c->set($minX, $y, $maxZ, $lantern);
-				$c->set($maxX, $y, $maxZ, $lantern);
-				$c->set(28, $y, $maxZ, $lantern);
-				$c->set(29, $y, $maxZ, $lantern);
-				$midZ = ($minZ + $maxZ) >> 1;
-				$c->set($minX, $y, $midZ, $lantern);
-				$c->set($maxX, $y, $midZ, $lantern);
-				if($y >= 14){
-					$c->set(28, $y, $minZ, $lantern);
-					$c->set(29, $y, $minZ, $lantern);
+		}
+		for($i = count($order); $i > 1; --$i){
+			$j = $random->nextBoundedInt($i);
+			[$order[$i - 1], $order[$j]] = [$order[$j], $order[$i - 1]];
+		}
+
+		$scan = 1;
+		foreach($order as $id){
+			$closed = 0;
+			for($attempt = 0; $closed < 2 && $attempt < 5; ++$attempt){
+				$direction = $random->nextBoundedInt(6);
+				if(!$rooms[$id]['open'][$direction]){
+					continue;
+				}
+				$neighbor = $rooms[$id]['neighbors'][$direction];
+				$opposite = $opposites[$direction];
+				$rooms[$id]['open'][$direction] = false;
+				$rooms[$neighbor]['open'][$opposite] = false;
+				if($this->roomCanReachSource($rooms, $id, $source) && $this->roomCanReachSource($rooms, $neighbor, $source)){
+					++$closed;
+				}else{
+					$rooms[$id]['open'][$direction] = true;
+					$rooms[$neighbor]['open'][$opposite] = true;
+				}
+				++$scan;
+			}
+		}
+
+		$order[] = $top;
+		$order[] = $leftWing;
+		$order[] = $rightWing;
+		return ['rooms' => $rooms, 'order' => $order, 'core' => $core];
+	}
+
+	/** @param array<int, array{grid: array{int, int, int}|null, neighbors: array<int, int|null>, open: array<int, bool>, claimed: bool, source: bool}> $rooms */
+	private function roomCanReachSource(array $rooms, int $from, int $source) : bool{
+		$pending = [$from];
+		$visited = [];
+		while($pending !== []){
+			$id = array_pop($pending);
+			if($id === $source){
+				return true;
+			}
+			if(isset($visited[$id])){
+				continue;
+			}
+			$visited[$id] = true;
+			foreach($rooms[$id]['open'] as $direction => $open){
+				$neighbor = $rooms[$id]['neighbors'][$direction];
+				if($open && $neighbor !== null && !isset($visited[$neighbor])){
+					$pending[] = $neighbor;
 				}
 			}
 		}
-
-		// 7. Front entrance portico and Guardian pediment (x=22..35, y=2..13, z=4..12)
-		foreach([22, 32] as $colX){
-			$c->fill($colX, 2, 4, $colX + 3, 11, 11, $bricks);
-			$c->fill($colX, 2, 4, $colX + 3, 2, 11, $dark);
-			$c->fill($colX, 6, 4, $colX + 3, 6, 11, $dark);
-			$c->fill($colX, 11, 4, $colX + 3, 11, 11, $dark);
-			$c->set($colX + 1, 9, 4, $lantern);
-			$c->set($colX + 2, 9, 4, $lantern);
-		}
-		// Overhead lintel and stepped pediment
-		$c->fill(22, 8, 7, 35, 11, 11, $bricks);
-		$c->fill(22, 11, 7, 35, 11, 11, $dark);
-		$c->fill(24, 12, 8, 33, 12, 11, $bricks);
-		$c->fill(24, 12, 8, 33, 12, 8, $dark);
-		$c->fill(26, 13, 9, 31, 13, 11, $dark);
-		$c->set(26, 9, 7, $lantern);
-		$c->set(31, 9, 7, $lantern);
-		$c->set(28, 10, 7, $lantern);
-		$c->set(29, 10, 7, $lantern);
-		// Open underwater entrance archway leading straight into EntryRoom
-		$c->fill(26, 3, 7, 31, 7, 10, $water);
-		$c->fill(27, 3, 11, 30, 5, 12, $water);
-
-		// 8. Penthouse (x=22..35, y=17..22, z=22..35) with central shaft into top floor
-		$c->fillHollow(22, 17, 22, 35, 21, 35, $bricks, $water);
-		$c->fill(22, 21, 22, 35, 21, 35, $dark);
-		$c->fill(24, 22, 24, 33, 22, 33, $dark);
-		$c->fill(26, 22, 26, 31, 22, 31, $prismarine);
-		$c->fill(27, 14, 27, 30, 17, 30, $water);
-		// Arched windows on all 4 sides
-		$c->fill(27, 18, 22, 30, 20, 22, $water);
-		$c->fill(27, 18, 35, 30, 20, 35, $water);
-		$c->fill(22, 18, 27, 22, 20, 30, $water);
-		$c->fill(35, 18, 27, 35, 20, 30, $water);
-		foreach([[22, 22], [35, 22], [22, 35], [35, 35]] as [$lx, $lz]){
-			$c->fill($lx, 18, $lz, $lx, 20, $lz, $lantern);
-		}
-		foreach([[24, 24], [33, 24], [24, 33], [33, 33]] as [$lx, $lz]){
-			$c->set($lx, 22, $lz, $lantern);
-		}
-
-		return [new PlacedPiece($c->toOrientedTemplate($rotation), $px, 39, $pz, PlacedPiece::FLOOD | PlacedPiece::FOUNDATION, $prismarine)];
+		return false;
 	}
 
-	private function decorateRoom(PieceCanvas $c, int $x0, int $y0, int $z0, Random $random, int $bricks, int $dark, int $lantern) : void{
-		$variant = $random->nextBoundedInt(3);
-		if($variant === 0){
-			$c->fill($x0 + 3, $y0 + 1, $z0 + 3, $x0 + 4, $y0 + 3, $z0 + 4, $dark);
-			$c->set($x0 + 3, $y0 + 2, $z0 + 3, $lantern);
-			$c->set($x0 + 4, $y0 + 2, $z0 + 4, $lantern);
-		}elseif($variant === 1){
-			$c->fill($x0 + 2, $y0 + 1, $z0 + 2, $x0 + 5, $y0 + 1, $z0 + 5, $dark);
-			$c->set($x0 + 1, $y0 + 3, $z0 + 1, $lantern);
-			$c->set($x0 + 6, $y0 + 3, $z0 + 6, $lantern);
-		}else{
-			foreach([[$x0 + 1, $z0 + 1], [$x0 + 6, $z0 + 1], [$x0 + 1, $z0 + 6], [$x0 + 6, $z0 + 6]] as [$cx, $cz]){
-				$c->fill($cx, $y0 + 1, $cz, $cx, $y0 + 3, $cz, $bricks);
+	/** @return array{grid: array{int, int, int}|null, neighbors: array<int, int|null>, open: array<int, bool>, claimed: bool, source: bool} */
+	private static function emptyRoom(?array $grid) : array{
+		return ['grid' => $grid, 'neighbors' => array_fill(0, 6, null), 'open' => array_fill(0, 6, false), 'claimed' => false, 'source' => false];
+	}
+
+	private static function roomIndex(int $x, int $y, int $z) : int{
+		return $y * 25 + $z * 5 + $x;
+	}
+
+	/** @param array<int, array{grid: array{int, int, int}|null, neighbors: array<int, int|null>, open: array<int, bool>, claimed: bool, source: bool}> $rooms
+	 * @param list<int> $opposites
+	 */
+	private function connectRooms(array &$rooms, int $from, int $direction, int $to, array $opposites) : void{
+		$rooms[$from]['neighbors'][$direction] = $to;
+		$rooms[$to]['neighbors'][$opposites[$direction]] = $from;
+	}
+
+	/** @param array{rooms: array<int, array{grid: array{int, int, int}|null, neighbors: array<int, int|null>, open: array<int, bool>, claimed: bool, source: bool}>, order: list<int>, core: int} $plan */
+	private function generateRoomPieces(PieceCanvas $c, array $plan, Random $random, int $rotation, int $pieceX, int $pieceZ, int $base, int $light, int $dark, int $lamp, int $water, int $gold, int $sponge) : void{
+		$rooms = &$plan['rooms'];
+		$decorationRandoms = [];
+		$source = self::roomIndex(2, 0, 0);
+		// The Java root translates its room-piece list by b(9, 0, 22).
+		$this->renderEntryRoom($c, 25, 0, 22, $rooms[$source]['open'], $light, $base, $lamp);
+		$rooms[$source]['claimed'] = true;
+		[$coreX, $coreY, $coreZ] = $rooms[$plan['core']]['grid'];
+		$coreBx = $coreX * 8 + 9;
+		$coreBy = $coreY * 4;
+		$coreBz = $coreZ * 8 + 22;
+		$this->renderCoreRoom($c, $coreBx, $coreBy, $coreBz, $base, $light, $dark, $lamp, $gold);
+
+		foreach($plan['order'] as $id){
+			if($rooms[$id]['grid'] === null || $rooms[$id]['claimed']){
+				continue;
 			}
-			$c->set($x0 + 1, $y0 + 2, $z0 + 1, $lantern);
+			$room = $rooms[$id];
+			$type = $this->roomPieceType($rooms, $id);
+			[$gx, $gy, $gz] = $room['grid'];
+			$bx = $gx * 8 + 9;
+			$by = $gy * 4;
+			$bz = $gz * 8 + 22;
+			switch($type){
+				case 'double_xy':
+					$this->renderDoubleXYRoom($c, $bx, $by, $bz, $room, $rooms, $base, $light, $dark, $lamp);
+					$this->claimRoomGroup($rooms, [$id, $room['neighbors'][5], $room['neighbors'][1], $rooms[$room['neighbors'][5]]['neighbors'][1]]);
+					break;
+				case 'double_yz':
+					$this->renderDoubleYZRoom($c, $bx, $by, $bz, $room, $rooms, $base, $light, $dark, $lamp);
+					$this->claimRoomGroup($rooms, [$id, $room['neighbors'][2], $room['neighbors'][1], $rooms[$room['neighbors'][2]]['neighbors'][1]]);
+					break;
+				case 'double_z':
+					$this->renderDoubleZRoom($c, $bx, $by, $bz, $room, $rooms, $base, $light, $dark, $lamp);
+					$this->claimRoomGroup($rooms, [$id, $room['neighbors'][2]]);
+					break;
+				case 'double_x':
+					$this->renderDoubleXRoom($c, $bx, $by, $bz, $room, $rooms, $base, $light, $dark, $lamp);
+					$this->claimRoomGroup($rooms, [$id, $room['neighbors'][5]]);
+					break;
+				case 'double_y':
+					$this->renderDoubleYRoom($c, $bx, $by, $bz, $room, $rooms, $base, $light, $dark, $lamp);
+					$this->claimRoomGroup($rooms, [$id, $room['neighbors'][1]]);
+					break;
+				case 'simple_top':
+					$this->renderSimpleTopRoom($c, $bx, $by, $bz, $room['open'], $base, $light, $dark, $lamp);
+					$this->placeSimpleTopSponges($c, $bx, $by, $bz, $rotation, $pieceX, $pieceZ, $decorationRandoms, $light, $sponge);
+					break;
+				default:
+					$design = $random->nextBoundedInt(3);
+					$this->renderSimpleRoom($c, $bx, $by, $bz, $room['open'], $design, $base, $light, $dark, $lamp);
+					if($design !== 0){
+						$addCenter = [];
+						foreach($this->pieceChunkKeys($bx, $bz, 8, 8, $rotation, $pieceX, $pieceZ) as $chunkKey){
+							$decorationRandoms[$chunkKey] ??= $this->newChunkDecorationRandom($chunkKey);
+							$roll = $decorationRandoms[$chunkKey]->nextBoolean();
+							if($roll && !$room['open'][0] && !$room['open'][1] && count(array_filter($room['open'])) > 1){
+								$addCenter[$chunkKey] = true;
+							}
+						}
+						foreach($addCenter as $chunkKey => $_){
+							for($x = 3; $x <= 4; ++$x){
+								for($y = 1; $y <= 3; ++$y){
+									for($z = 3; $z <= 4; ++$z){
+										[$wx, $wz] = self::orientedOffset($bx + $x, $bz + $z, $rotation);
+										if(self::chunkKey(($pieceX + $wx) >> 4, ($pieceZ + $wz) >> 4) !== $chunkKey){
+											continue;
+										}
+										$this->relativeBox($c, $bx, $by, $bz, $x, $y, $z, $x, $y, $z, $y === 2 ? $base : $light);
+									}
+								}
+							}
+						}
+					}
+					break;
+			}
+			$rooms[$id]['claimed'] = true;
+		}
+
+		// OceanMonumentWingRoom stores one bit from each nextInt() seed.
+		$leftDesign = $random->nextSignedInt() & 1;
+		$rightDesign = ($leftDesign + 1) & 1;
+		$this->renderWingRoom($c, 1, 1, 1, $leftDesign, $base, $light, $dark, $lamp);
+		$this->renderWingRoom($c, 34, 1, 1, $rightDesign, $base, $light, $dark, $lamp);
+		$this->renderPenthouse($c, 22, 13, 22, $base, $light, $dark, $lamp);
+
+	}
+
+	/**
+	 * SimpleTopRoom's postProcess uses the chunk's WorldgenRandom. The RNG is
+	 * shared with preceding room pieces in that chunk, so it is advanced in
+	 * piece order rather than cloned from the structure-start RNG.
+	 * @param array<string, VanillaDecorationRandom> $randoms
+	 */
+	private function placeSimpleTopSponges(PieceCanvas $c, int $bx, int $by, int $bz, int $rotation, int $pieceX, int $pieceZ, array &$randoms, int $light, int $sponge) : void{
+		foreach($this->pieceChunkKeys($bx, $bz, 8, 8, $rotation, $pieceX, $pieceZ) as $chunkKey){
+			$randoms[$chunkKey] ??= $this->newChunkDecorationRandom($chunkKey);
+			[$chunkX, $chunkZ] = self::parseChunkKey($chunkKey);
+			for($x = 1; $x <= 6; ++$x){
+				for($z = 1; $z <= 6; ++$z){
+					$place = $randoms[$chunkKey]->nextBoundedInt(3) !== 0;
+					$y = $place ? 2 + ($randoms[$chunkKey]->nextBoundedInt(4) === 0 ? 0 : 1) : 0;
+					if(!$place){
+						continue;
+					}
+					[$wx, $wz] = self::orientedOffset($bx + $x, $bz + $z, $rotation);
+					if((($pieceX + $wx) >> 4) !== $chunkX || (($pieceZ + $wz) >> 4) !== $chunkZ){
+						continue;
+					}
+					$this->relativeBox($c, $bx, $by, $bz, $x, $y, $z, $x, 3, $z, $sponge);
+				}
+			}
 		}
 	}
 
-	private function carveRoomPassage(PieceCanvas $c, int $gx, int $gy, int $gz, int $dx, int $dy, int $dz, int $water, int $dark) : void{
-		$x0 = 9 + $gx * 8;
-		$y0 = 2 + $gy * 4;
-		$z0 = 11 + $gz * 8;
-		if($dx === 1){
-			$c->fill($x0 + 7, $y0 + 1, $z0 + 3, $x0 + 8, $y0 + 3, $z0 + 4, $water);
-			$c->set($x0 + 7, $y0 + 3, $z0 + 2, $dark);
-		}elseif($dx === -1){
-			$c->fill($x0 - 1, $y0 + 1, $z0 + 3, $x0, $y0 + 3, $z0 + 4, $water);
-			$c->set($x0, $y0 + 3, $z0 + 5, $dark);
-		}elseif($dz === 1){
-			$c->fill($x0 + 3, $y0 + 1, $z0 + 7, $x0 + 4, $y0 + 3, $z0 + 8, $water);
-			$c->set($x0 + 2, $y0 + 3, $z0 + 7, $dark);
-		}elseif($dz === -1){
-			$c->fill($x0 + 3, $y0 + 1, $z0 - 1, $x0 + 4, $y0 + 3, $z0, $water);
-			$c->set($x0 + 5, $y0 + 3, $z0, $dark);
-		}elseif($dy === 1){
-			$c->fill($x0 + 3, $y0 + 4, $z0 + 3, $x0 + 4, $y0 + 4, $z0 + 4, $water);
-		}elseif($dy === -1){
-			$c->fill($x0 + 3, $y0, $z0 + 3, $x0 + 4, $y0, $z0 + 4, $water);
+	/** @return list<string> */
+	private function pieceChunkKeys(int $bx, int $bz, int $width, int $depth, int $rotation, int $pieceX, int $pieceZ) : array{
+		$keys = [];
+		for($x = 0; $x < $width; ++$x){
+			for($z = 0; $z < $depth; ++$z){
+				[$wx, $wz] = self::orientedOffset($bx + $x, $bz + $z, $rotation);
+				$keys[self::chunkKey(($pieceX + $wx) >> 4, ($pieceZ + $wz) >> 4)] = true;
+			}
 		}
+		return array_keys($keys);
+	}
+
+	/** @return array{int, int} */
+	private static function orientedOffset(int $x, int $z, int $rotation) : array{
+		return match($rotation & 3){
+			0 => [$x, self::DEPTH - 1 - $z],
+			1 => [$z, $x],
+			2 => [$x, $z],
+			default => [self::DEPTH - 1 - $z, $x],
+		};
+	}
+
+	private static function chunkKey(int $chunkX, int $chunkZ) : string{
+		return $chunkX . ':' . $chunkZ;
+	}
+
+	/** @return array{int, int} */
+	private static function parseChunkKey(string $key) : array{
+		[$x, $z] = explode(':', $key, 2);
+		return [(int) $x, (int) $z];
+	}
+
+	private function newChunkDecorationRandom(string $key) : VanillaDecorationRandom{
+		[$chunkX, $chunkZ] = self::parseChunkKey($key);
+		// In Java 1.21.1 the monument StructureFeature is feature 6 at
+		// Decoration step 4; StructureStart passes this feature-seeded stream
+		// through the pieces in their saved order.
+		return new VanillaDecorationRandom($this->worldSeed, $chunkX, $chunkZ, 6, 4);
+	}
+
+	/** @param array<int, array{grid: array{int, int, int}|null, neighbors: array<int, int|null>, open: array<int, bool>, claimed: bool, source: bool}> $rooms */
+	private function roomPieceType(array $rooms, int $id) : string{
+		$room = $rooms[$id];
+		$east = $room['neighbors'][5];
+		$up = $room['neighbors'][1];
+		$north = $room['neighbors'][2];
+		if($room['open'][5] && !$rooms[$east]['claimed'] && $room['open'][1] && !$rooms[$up]['claimed']
+			&& $rooms[$east]['open'][1] && !$rooms[$rooms[$east]['neighbors'][1]]['claimed']){
+			return 'double_xy';
+		}
+		if($room['open'][2] && !$rooms[$north]['claimed'] && $room['open'][1] && !$rooms[$up]['claimed']
+			&& $rooms[$north]['open'][1] && !$rooms[$rooms[$north]['neighbors'][1]]['claimed']){
+			return 'double_yz';
+		}
+		if($room['open'][2] && !$rooms[$north]['claimed']){
+			return 'double_z';
+		}
+		if($room['open'][5] && !$rooms[$east]['claimed']){
+			return 'double_x';
+		}
+		if($room['open'][1] && !$rooms[$up]['claimed']){
+			return 'double_y';
+		}
+		if(!$room['open'][4] && !$room['open'][5] && !$room['open'][2] && !$room['open'][3] && !$room['open'][1]){
+			return 'simple_top';
+		}
+		return 'simple';
+	}
+
+	/** @param array<int, array{grid: array{int, int, int}|null, neighbors: array<int, int|null>, open: array<int, bool>, claimed: bool, source: bool}> $rooms
+	 * @param list<int|null> $ids
+	 */
+	private function claimRoomGroup(array &$rooms, array $ids) : void{
+		foreach($ids as $id){
+			if($id !== null){
+				$rooms[$id]['claimed'] = true;
+			}
+		}
+	}
+
+	/** @param array<int, bool> $open */
+	private function renderEntryRoom(PieceCanvas $c, int $bx, int $by, int $bz, array $open, int $light, int $base, int $lamp) : void{
+		foreach([
+			[0,3,0,2,3,7], [5,3,0,7,3,7], [0,2,0,1,2,7], [6,2,0,7,2,7],
+			[0,1,0,0,1,7], [7,1,0,7,1,7], [0,1,7,7,3,7],
+			[1,1,0,2,3,0], [5,1,0,6,3,0],
+		] as [$x0,$y0,$z0,$x1,$y1,$z1]){
+			$this->relativeBox($c,$bx,$by,$bz,$x0,$y0,$z0,$x1,$y1,$z1,$light);
+		}
+		if($open[2]){
+			$this->relativeBox($c,$bx,$by,$bz,3,1,7,4,2,7,Block::EMPTY_STATE_ID);
+		}
+		if($open[4]){
+			$this->relativeBox($c,$bx,$by,$bz,0,1,3,1,2,4,Block::EMPTY_STATE_ID);
+		}
+		if($open[5]){
+			$this->relativeBox($c,$bx,$by,$bz,6,1,3,7,2,4,Block::EMPTY_STATE_ID);
+		}
+	}
+
+	private function renderCoreRoom(PieceCanvas $c, int $bx, int $by, int $bz, int $base, int $light, int $dark, int $lamp, int $gold) : void{
+		$this->relativeWaterBox($c,$bx,$by,$bz,1,8,0,14,8,14,$base);
+		foreach([[0,7,0,0,7,15],[15,7,0,15,7,15],[1,7,0,15,7,0],[1,7,15,14,7,15]] as [$x0,$y0,$z0,$x1,$y1,$z1]){
+			$this->relativeBox($c,$bx,$by,$bz,$x0,$y0,$z0,$x1,$y1,$z1,$light);
+		}
+		for($y=1;$y<=6;++$y){
+			$edge = in_array($y,[2,6],true) ? $base : $light;
+			foreach([0,15] as $x){
+				foreach([[0,1],[6,9],[14,15]] as [$z0,$z1]){
+					$this->relativeBox($c,$bx,$by,$bz,$x,$y,$z0,$x,$y,$z1,$edge);
+				}
+			}
+			$this->relativeBox($c,$bx,$by,$bz,1,$y,0,1,$y,0,$edge);
+			$this->relativeBox($c,$bx,$by,$bz,6,$y,0,9,$y,0,$edge);
+			$this->relativeBox($c,$bx,$by,$bz,14,$y,0,14,$y,0,$edge);
+			$this->relativeBox($c,$bx,$by,$bz,1,$y,15,14,$y,15,$edge);
+		}
+		$this->relativeBox($c,$bx,$by,$bz,6,3,6,9,6,9,$dark);
+		$this->relativeBox($c,$bx,$by,$bz,7,4,7,8,5,8,$gold);
+		for($y=3;$y<=6;$y+=3){
+			foreach([6,9] as $z){
+				foreach([6,9] as $x){
+					$c->set($bx+$x,$by+$y,$bz+$z,$lamp);
+				}
+			}
+		}
+		foreach([[5,1,6,5,2,6],[5,1,9,5,2,9],[10,1,6,10,2,6],[10,1,9,10,2,9],
+			[6,1,5,6,2,5],[9,1,5,9,2,5],[6,1,10,6,2,10],[9,1,10,9,2,10],
+			[5,2,5,5,6,5],[5,2,10,5,6,10],[10,2,5,10,6,5],[10,2,10,10,6,10],
+			[5,7,1,5,7,6],[10,7,1,10,7,6],[5,7,9,5,7,14],[10,7,9,10,7,14],
+			[1,7,5,6,7,5],[1,7,10,6,7,10],[9,7,5,14,7,5],[9,7,10,14,7,10],
+			[2,1,2,2,1,3],[3,1,2,3,1,2],[13,1,2,13,1,3],[12,1,2,12,1,2],
+			[2,1,12,2,1,13],[3,1,13,3,1,13],[13,1,12,13,1,13],[12,1,13,12,1,13]] as [$x0,$y0,$z0,$x1,$y1,$z1]){
+			$this->relativeBox($c,$bx,$by,$bz,$x0,$y0,$z0,$x1,$y1,$z1,$light);
+		}
+	}
+
+	private function relativeBox(PieceCanvas $c,int $bx,int $by,int $bz,int $x0,int $y0,int $z0,int $x1,int $y1,int $z1,int $state) : void{
+		$minX = min($bx + $x0, $bx + $x1);
+		$maxX = max($bx + $x0, $bx + $x1);
+		$minY = min($by + $y0, $by + $y1);
+		$maxY = max($by + $y0, $by + $y1);
+		$minZ = min($bz + $z0, $bz + $z1);
+		$maxZ = max($bz + $z0, $bz + $z1);
+		for($x = $minX; $x <= $maxX; ++$x){
+			for($y = $minY; $y <= $maxY; ++$y){
+				for($z = $minZ; $z <= $maxZ; ++$z){
+					if(!$c->inBounds($x, $y, $z)){
+						continue;
+					}
+					$c->set($x, $y, $z, $state);
+				}
+			}
+		}
+	}
+
+	/** Java's single-state generateBox overload only replaces water. */
+	private function relativeWaterBox(PieceCanvas $c,int $bx,int $by,int $bz,int $x0,int $y0,int $z0,int $x1,int $y1,int $z1,int $state) : void{
+		$minX = min($bx + $x0, $bx + $x1);
+		$maxX = max($bx + $x0, $bx + $x1);
+		$minY = min($by + $y0, $by + $y1);
+		$maxY = max($by + $y0, $by + $y1);
+		$minZ = min($bz + $z0, $bz + $z1);
+		$maxZ = max($bz + $z0, $bz + $z1);
+		$water = VanillaBlocks::WATER()->getStateId();
+		for($x = $minX; $x <= $maxX; ++$x){
+			for($y = $minY; $y <= $maxY; ++$y){
+				for($z = $minZ; $z <= $maxZ; ++$z){
+					if(!$c->inBounds($x, $y, $z)){
+						continue;
+					}
+					$current = $c->get($x, $y, $z);
+					if($current !== null && $current !== Block::EMPTY_STATE_ID && $current !== $water){
+						continue;
+					}
+					$c->set($x, $y, $z, $state);
+				}
+			}
+		}
+	}
+
+	/** @param array<int, bool> $open */
+	private function renderSimpleRoom(PieceCanvas $c,int $bx,int $by,int $bz,array $open,int $design,int $base,int $light,int $dark,int $lamp) : void{
+		if($by > 0){
+			$this->renderDefaultFloor($c,$bx,$by,$bz,$open[0],$base,$light);
+		}
+		if(!$open[1]){
+			$this->relativeWaterBox($c,$bx,$by,$bz,1,4,1,6,4,6,$base);
+		}
+		if($design === 0){
+			foreach([[0,1,0,2,1,2],[0,3,0,2,3,2],[5,1,0,7,1,2],[5,3,0,7,3,2],
+				[0,2,0,0,2,2],[1,2,0,2,2,0],[7,2,0,7,2,2],[5,2,0,6,2,0],
+				[0,1,5,2,1,7],[0,3,5,2,3,7],[0,2,5,0,2,7],[1,2,7,2,2,7],
+				[5,1,5,7,1,7],[5,3,5,7,3,7],[7,2,5,7,2,7],[5,2,7,6,2,7]] as $b){
+				[$x0,$y0,$z0,$x1,$y1,$z1] = $b;
+				$state = ($y0 === 2 && $y1 === 2) ? $base : $light;
+				$this->relativeBox($c,$bx,$by,$bz,$x0,$y0,$z0,$x1,$y1,$z1,$state);
+			}
+			foreach([[1,2,1],[6,2,1],[1,2,6],[6,2,6]] as [$x,$y,$z]){
+				$c->set($bx+$x,$by+$y,$bz+$z,$lamp);
+			}
+			foreach([
+				[3, [3, 4, 0, 0]], [2, [3, 4, 7, 7]],
+				[4, [0, 0, 3, 4]], [5, [7, 7, 3, 4]],
+			] as [$direction, [$x0, $x1, $z0, $z1]]){
+				if($open[$direction]){
+					$this->relativeBox($c, $bx, $by, $bz, $x0, 3, $z0, $x1, 3, $z1, $light);
+				}
+			}
+			$this->simpleDoor($c,$bx,$by,$bz,3,$open[3],$base,$light);
+			$this->simpleDoor($c,$bx,$by,$bz,2,$open[2],$base,$light);
+			$this->simpleDoor($c,$bx,$by,$bz,4,$open[4],$base,$light);
+			$this->simpleDoor($c,$bx,$by,$bz,5,$open[5],$base,$light);
+		}elseif($design === 1){
+			foreach([[2,1,2,2,3,2],[2,1,5,2,3,5],[5,1,5,5,3,5],[5,1,2,5,3,2],
+				[0,1,0,1,3,0],[0,1,1,0,3,1],[0,1,7,1,3,7],[0,1,6,0,3,6],
+				[6,1,7,7,3,7],[7,1,6,7,3,6],[6,1,0,7,3,0],[7,1,1,7,3,1]] as [$x0,$y0,$z0,$x1,$y1,$z1]){
+				$this->relativeBox($c,$bx,$by,$bz,$x0,$y0,$z0,$x1,$y1,$z1,$light);
+			}
+			foreach([[1,2,0],[0,2,1],[1,2,7],[0,2,6],[6,2,7],[7,2,6],[6,2,0],[7,2,1]] as [$x,$y,$z]){
+				$c->set($bx+$x,$by+$y,$bz+$z,$base);
+			}
+			foreach([[2,2,2],[2,2,5],[5,2,5],[5,2,2]] as [$x,$y,$z]){
+				$c->set($bx+$x,$by+$y,$bz+$z,$lamp);
+			}
+			foreach([3,2,4,5] as $direction){
+				if(!$open[$direction]){
+					[$x0,$z0,$x1,$z1] = match($direction){
+						3 => [1,0,6,0], 2 => [1,7,6,7], 4 => [0,1,0,6], default => [7,1,7,6],
+					};
+					$this->relativeBox($c,$bx,$by,$bz,$x0,3,$z0,$x1,3,$z1,$light);
+					$this->relativeBox($c,$bx,$by,$bz,$x0,2,$z0,$x1,2,$z1,$base);
+					$this->relativeBox($c,$bx,$by,$bz,$x0,1,$z0,$x1,1,$z1,$light);
+				}
+			}
+		}else{
+			foreach([0,7] as $x){
+				$this->relativeBox($c,$bx,$by,$bz,$x,1,0,$x,1,7,$light);
+				$this->relativeBox($c,$bx,$by,$bz,$x,3,0,$x,3,7,$light);
+				$this->relativeBox($c,$bx,$by,$bz,$x,2,0,$x,2,7,$dark);
+			}
+			foreach([0,7] as $z){
+				$this->relativeBox($c,$bx,$by,$bz,1,1,$z,6,1,$z,$light);
+				$this->relativeBox($c,$bx,$by,$bz,1,3,$z,6,3,$z,$light);
+				$this->relativeBox($c,$bx,$by,$bz,1,2,$z,6,2,$z,$dark);
+			}
+			foreach([[0,1,3,0,2,4],[7,1,3,7,2,4],[3,1,0,4,2,0],[3,1,7,4,2,7]] as [$x0,$y0,$z0,$x1,$y1,$z1]){
+				$this->relativeBox($c,$bx,$by,$bz,$x0,$y0,$z0,$x1,$y1,$z1,$dark);
+			}
+			$this->openSimpleDoor($c,$bx,$by,$bz,3,$open[3]);
+			$this->openSimpleDoor($c,$bx,$by,$bz,2,$open[2]);
+			$this->openSimpleDoor($c,$bx,$by,$bz,4,$open[4]);
+			$this->openSimpleDoor($c,$bx,$by,$bz,5,$open[5]);
+		}
+	}
+
+	private function simpleDoor(PieceCanvas $c,int $bx,int $by,int $bz,int $direction,bool $open,int $base,int $light) : void{
+		if($open){
+			$this->openSimpleDoor($c,$bx,$by,$bz,$direction,true);
+			return;
+		}
+		switch($direction){
+			case 3:
+				$this->relativeBox($c,$bx,$by,$bz,3,1,0,4,1,1,$light);
+				$this->relativeBox($c,$bx,$by,$bz,3,2,0,4,2,0,$base);
+				$this->relativeBox($c,$bx,$by,$bz,3,3,0,4,3,1,$light);
+				break;
+			case 2:
+				$this->relativeBox($c,$bx,$by,$bz,3,1,6,4,1,7,$light);
+				$this->relativeBox($c,$bx,$by,$bz,3,2,7,4,2,7,$base);
+				$this->relativeBox($c,$bx,$by,$bz,3,3,6,4,3,7,$light);
+				break;
+			case 4:
+				$this->relativeBox($c,$bx,$by,$bz,0,1,3,1,1,4,$light);
+				$this->relativeBox($c,$bx,$by,$bz,0,2,3,0,2,4,$base);
+				$this->relativeBox($c,$bx,$by,$bz,0,3,3,1,3,4,$light);
+				break;
+			default:
+				$this->relativeBox($c,$bx,$by,$bz,6,1,3,7,1,4,$light);
+				$this->relativeBox($c,$bx,$by,$bz,7,2,3,7,2,4,$base);
+				$this->relativeBox($c,$bx,$by,$bz,6,3,3,7,3,4,$light);
+		}
+	}
+
+	private function openSimpleDoor(PieceCanvas $c,int $bx,int $by,int $bz,int $direction,bool $open) : void{
+		if(!$open){
+			return;
+		}
+		match($direction){
+			3 => $this->relativeBox($c,$bx,$by,$bz,3,1,0,4,2,0,Block::EMPTY_STATE_ID),
+			2 => $this->relativeBox($c,$bx,$by,$bz,3,1,7,4,2,7,Block::EMPTY_STATE_ID),
+			4 => $this->relativeBox($c,$bx,$by,$bz,0,1,3,0,2,4,Block::EMPTY_STATE_ID),
+			5 => $this->relativeBox($c,$bx,$by,$bz,7,1,3,7,2,4,Block::EMPTY_STATE_ID),
+		};
+	}
+
+	private function renderDefaultFloor(PieceCanvas $c,int $bx,int $by,int $bz,bool $hasOpening,int $base,int $light) : void{
+		if(!$hasOpening){
+			$this->relativeBox($c,$bx,$by,$bz,0,0,0,7,0,7,$base);
+			return;
+		}
+		foreach([[0,0,0,2,0,7],[5,0,0,7,0,7],[3,0,0,4,0,2],[3,0,5,4,0,7]] as [$x0,$y0,$z0,$x1,$y1,$z1]){
+			$this->relativeBox($c,$bx,$by,$bz,$x0,$y0,$z0,$x1,$y1,$z1,$base);
+		}
+		foreach([[3,0,2,4,0,2],[3,0,5,4,0,5],[2,0,3,2,0,4],[5,0,3,5,0,4]] as [$x0,$y0,$z0,$x1,$y1,$z1]){
+			$this->relativeBox($c,$bx,$by,$bz,$x0,$y0,$z0,$x1,$y1,$z1,$light);
+		}
+	}
+
+	/** @param array<int, bool> $open */
+	private function renderSimpleTopRoom(PieceCanvas $c,int $bx,int $by,int $bz,array $open,int $base,int $light,int $dark,int $lamp) : void{
+		if($by > 0){
+			$this->renderDefaultFloor($c,$bx,$by,$bz,$open[0],$base,$light);
+		}
+		if(!$open[1]){
+			$this->relativeWaterBox($c,$bx,$by,$bz,1,4,1,6,4,6,$base);
+		}
+		// Vanilla chooses these wet sponge positions from the post-process chunk RNG.
+		// The room frame itself is fixed; Placement-time random decoration is added below.
+		foreach([0,7] as $x){
+			$this->relativeBox($c,$bx,$by,$bz,$x,1,0,$x,1,7,$light);
+			$this->relativeBox($c,$bx,$by,$bz,$x,3,0,$x,3,7,$light);
+			$this->relativeBox($c,$bx,$by,$bz,$x,2,0,$x,2,7,$dark);
+		}
+		foreach([0,7] as $z){
+			$this->relativeBox($c,$bx,$by,$bz,1,1,$z,6,1,$z,$light);
+			$this->relativeBox($c,$bx,$by,$bz,1,3,$z,6,3,$z,$light);
+			$this->relativeBox($c,$bx,$by,$bz,1,2,$z,6,2,$z,$dark);
+		}
+		foreach([[0,1,3,0,2,4],[7,1,3,7,2,4],[3,1,0,4,2,0],[3,1,7,4,2,7]] as [$x0,$y0,$z0,$x1,$y1,$z1]){
+			$this->relativeBox($c,$bx,$by,$bz,$x0,$y0,$z0,$x1,$y1,$z1,$dark);
+		}
+		$this->openSimpleDoor($c,$bx,$by,$bz,3,$open[3]);
+	}
+
+	/** @param array<int, array{grid: array{int, int, int}|null, neighbors: array<int, int|null>, open: array<int, bool>, claimed: bool, source: bool}> $rooms */
+	private function renderDoubleYRoom(PieceCanvas $c,int $bx,int $by,int $bz,array $room,array $rooms,int $base,int $light,int $dark,int $lamp) : void{
+		$up = $rooms[$room['neighbors'][1]];
+		if($by > 0){
+			$this->renderDefaultFloor($c,$bx,$by,$bz,$room['open'][0],$base,$light);
+		}
+		if($up['neighbors'][1] === null){
+			$this->relativeWaterBox($c,$bx,$by,$bz,1,8,1,6,8,6,$base);
+		}
+		foreach([
+			[0,4,0,0,4,7],[7,4,0,7,4,7],[1,4,0,6,4,0],[1,4,7,6,4,7],
+			[2,4,1,2,4,2],[1,4,2,1,4,2],[5,4,1,5,4,2],[6,4,2,6,4,2],
+			[2,4,5,2,4,6],[1,4,5,1,4,5],[5,4,5,5,4,6],[6,4,5,6,4,5],
+		] as [$x0,$y0,$z0,$x1,$y1,$z1]){
+			$this->relativeBox($c,$bx,$by,$bz,$x0,$y0,$z0,$x1,$y1,$z1,$light);
+		}
+		$sideRooms = [$room, $up];
+		foreach([1,5] as $roomIndex){
+			$sideRoom = $sideRooms[$roomIndex === 1 ? 0 : 1];
+			$y = $roomIndex;
+			foreach([0,7] as $z){
+				$northSide = $z === 0;
+				$open = $sideRoom['open'][$northSide ? 3 : 2];
+				if($open){
+					$this->relativeBox($c,$bx,$by,$bz,2,$y,$z,2,$y+2,$z,$light);
+					$this->relativeBox($c,$bx,$by,$bz,5,$y,$z,5,$y+2,$z,$light);
+					$this->relativeBox($c,$bx,$by,$bz,3,$y+2,$z,4,$y+2,$z,$light);
+				}else{
+					$this->relativeBox($c,$bx,$by,$bz,0,$y,$z,7,$y+2,$z,$light);
+					$this->relativeBox($c,$bx,$by,$bz,0,$y+1,$z,7,$y+1,$z,$base);
+				}
+			}
+			foreach([0,7] as $x){
+				$open = $sideRoom['open'][$x === 0 ? 4 : 5];
+				if($open){
+					$this->relativeBox($c,$bx,$by,$bz,$x,$y,2,$x,$y+2,2,$light);
+					$this->relativeBox($c,$bx,$by,$bz,$x,$y,5,$x,$y+2,5,$light);
+					$this->relativeBox($c,$bx,$by,$bz,$x,$y+2,3,$x,$y+2,4,$light);
+				}else{
+					$this->relativeBox($c,$bx,$by,$bz,$x,$y,0,$x,$y+2,7,$light);
+					$this->relativeBox($c,$bx,$by,$bz,$x,$y+1,0,$x,$y+1,7,$base);
+				}
+			}
+		}
+	}
+
+	/** @param array<int, array{grid: array{int, int, int}|null, neighbors: array<int, int|null>, open: array<int, bool>, claimed: bool, source: bool}> $rooms */
+	private function renderDoubleZRoom(PieceCanvas $c,int $bx,int $by,int $bz,array $room,array $rooms,int $base,int $light,int $dark,int $lamp) : void{
+		$north = $rooms[$room['neighbors'][2]];
+		if($by > 0){
+			$this->renderDefaultFloor($c,$bx,$by,$bz,$room['open'][0],$base,$light);
+			$this->renderDefaultFloor($c,$bx,$by,$bz+8,$north['open'][0],$base,$light);
+		}
+		if($room['neighbors'][1] === null) $this->relativeWaterBox($c,$bx,$by,$bz,1,4,1,6,4,7,$base);
+		if($north['neighbors'][1] === null) $this->relativeWaterBox($c,$bx,$by,$bz,1,4,8,6,4,14,$base);
+		foreach([[0,3,0,0,3,15],[7,3,0,7,3,15],[1,3,0,7,3,0],[1,3,15,6,3,15],
+			[0,2,0,0,2,15],[7,2,0,7,2,15],[1,2,0,7,2,0],[1,2,15,6,2,15],
+			[0,1,0,0,1,15],[7,1,0,7,1,15],[1,1,0,7,1,0],[1,1,15,6,1,15],
+			[1,1,1,1,1,2],[6,1,1,6,1,2],[1,3,1,1,3,2],[6,3,1,6,3,2],
+			[1,1,13,1,1,14],[6,1,13,6,1,14],[1,3,13,1,3,14],[6,3,13,6,3,14]] as [$x0,$y0,$z0,$x1,$y1,$z1]){
+			$this->relativeBox($c,$bx,$by,$bz,$x0,$y0,$z0,$x1,$y1,$z1,$y0===2?$base:$light);
+		}
+		foreach([[2,1,6,2,3,6],[5,1,6,5,3,6],[2,1,9,2,3,9],[5,1,9,5,3,9],
+			[3,2,6,4,2,6],[3,2,9,4,2,9],[2,2,7,2,2,8],[5,2,7,5,2,8]] as [$x0,$y0,$z0,$x1,$y1,$z1]){
+			$this->relativeBox($c,$bx,$by,$bz,$x0,$y0,$z0,$x1,$y1,$z1,$light);
+		}
+		foreach([[2,2,5],[5,2,5],[2,2,10],[5,2,10]] as [$x,$y,$z]) $c->set($bx+$x,$by+$y,$bz+$z,$lamp);
+		foreach([[2,3,5],[5,3,5],[2,3,10],[5,3,10]] as [$x,$y,$z]) $c->set($bx+$x,$by+$y,$bz+$z,$light);
+		if($room['open'][3]) $this->relativeBox($c,$bx,$by,$bz,3,1,0,4,2,0,Block::EMPTY_STATE_ID);
+		if($room['open'][5]) $this->relativeBox($c,$bx,$by,$bz,7,1,3,7,2,4,Block::EMPTY_STATE_ID);
+		if($room['open'][4]) $this->relativeBox($c,$bx,$by,$bz,0,1,3,0,2,4,Block::EMPTY_STATE_ID);
+		if($north['open'][2]) $this->relativeBox($c,$bx,$by,$bz,3,1,15,4,2,15,Block::EMPTY_STATE_ID);
+		if($north['open'][4]) $this->relativeBox($c,$bx,$by,$bz,0,1,11,0,2,12,Block::EMPTY_STATE_ID);
+		if($north['open'][5]) $this->relativeBox($c,$bx,$by,$bz,7,1,11,7,2,12,Block::EMPTY_STATE_ID);
+	}
+
+	/** @param array<int, array{grid: array{int, int, int}|null, neighbors: array<int, int|null>, open: array<int, bool>, claimed: bool, source: bool}> $rooms */
+	private function renderDoubleYZRoom(PieceCanvas $c,int $bx,int $by,int $bz,array $room,array $rooms,int $base,int $light,int $dark,int $lamp) : void{
+		$north = $rooms[$room['neighbors'][2]];
+		$up = $rooms[$room['neighbors'][1]];
+		$northUp = $rooms[$north['neighbors'][1]];
+		if($by > 0){
+			$this->renderDefaultFloor($c,$bx,$by,$bz,$room['open'][0],$base,$light);
+			$this->renderDefaultFloor($c,$bx,$by,$bz+8,$north['open'][0],$base,$light);
+		}
+		if($up['neighbors'][1] === null) $this->relativeWaterBox($c,$bx,$by,$bz,1,8,1,6,8,7,$base);
+		if($northUp['neighbors'][1] === null) $this->relativeWaterBox($c,$bx,$by,$bz,1,8,8,6,8,14,$base);
+		for($y=1;$y<=7;++$y){
+			$state = in_array($y,[2,6],true) ? $base : $light;
+			$this->relativeBox($c,$bx,$by,$bz,0,$y,0,0,$y,15,$state);
+			$this->relativeBox($c,$bx,$by,$bz,7,$y,0,7,$y,15,$state);
+			$this->relativeBox($c,$bx,$by,$bz,1,$y,0,6,$y,0,$state);
+			$this->relativeBox($c,$bx,$by,$bz,1,$y,15,6,$y,15,$state);
+		}
+		for($y=1;$y<=7;++$y){
+			$state = in_array($y,[2,6],true) ? $lamp : $dark;
+			$this->relativeBox($c,$bx,$by,$bz,3,$y,7,4,$y,8,$state);
+		}
+		if($room['open'][3]) $this->relativeBox($c,$bx,$by,$bz,3,1,0,4,2,0,Block::EMPTY_STATE_ID);
+		if($room['open'][5]) $this->relativeBox($c,$bx,$by,$bz,7,1,3,7,2,4,Block::EMPTY_STATE_ID);
+		if($room['open'][4]) $this->relativeBox($c,$bx,$by,$bz,0,1,3,0,2,4,Block::EMPTY_STATE_ID);
+		if($north['open'][2]) $this->relativeBox($c,$bx,$by,$bz,3,1,15,4,2,15,Block::EMPTY_STATE_ID);
+		if($north['open'][4]) $this->relativeBox($c,$bx,$by,$bz,0,1,11,0,2,12,Block::EMPTY_STATE_ID);
+		if($north['open'][5]) $this->relativeBox($c,$bx,$by,$bz,7,1,11,7,2,12,Block::EMPTY_STATE_ID);
+		if($up['open'][3]) $this->relativeBox($c,$bx,$by,$bz,3,5,0,4,6,0,Block::EMPTY_STATE_ID);
+		if($up['open'][5]){
+			$this->relativeBox($c,$bx,$by,$bz,7,5,3,7,6,4,Block::EMPTY_STATE_ID);
+			$this->relativeBox($c,$bx,$by,$bz,5,4,2,6,4,5,$light);
+			$this->relativeBox($c,$bx,$by,$bz,6,1,2,6,3,2,$light);
+			$this->relativeBox($c,$bx,$by,$bz,6,1,5,6,3,5,$light);
+		}
+		if($up['open'][4]){
+			$this->relativeBox($c,$bx,$by,$bz,0,5,3,0,6,4,Block::EMPTY_STATE_ID);
+			$this->relativeBox($c,$bx,$by,$bz,1,4,2,2,4,5,$light);
+			$this->relativeBox($c,$bx,$by,$bz,1,1,2,1,3,2,$light);
+			$this->relativeBox($c,$bx,$by,$bz,1,1,5,1,3,5,$light);
+		}
+		if($northUp['open'][2]) $this->relativeBox($c,$bx,$by,$bz,3,5,15,4,6,15,Block::EMPTY_STATE_ID);
+		if($northUp['open'][4]){
+			$this->relativeBox($c,$bx,$by,$bz,0,5,11,0,6,12,Block::EMPTY_STATE_ID);
+			$this->relativeBox($c,$bx,$by,$bz,1,4,10,2,4,13,$light);
+			$this->relativeBox($c,$bx,$by,$bz,1,1,10,1,3,10,$light);
+			$this->relativeBox($c,$bx,$by,$bz,1,1,13,1,3,13,$light);
+		}
+		if($northUp['open'][5]){
+			$this->relativeBox($c,$bx,$by,$bz,7,5,11,7,6,12,Block::EMPTY_STATE_ID);
+			$this->relativeBox($c,$bx,$by,$bz,5,4,10,6,4,13,$light);
+			$this->relativeBox($c,$bx,$by,$bz,6,1,10,6,3,10,$light);
+			$this->relativeBox($c,$bx,$by,$bz,6,1,13,6,3,13,$light);
+		}
+	}
+
+	/** @param array<int, array{grid: array{int, int, int}|null, neighbors: array<int, int|null>, open: array<int, bool>, claimed: bool, source: bool}> $rooms */
+	private function renderDoubleXYRoom(PieceCanvas $c,int $bx,int $by,int $bz,array $room,array $rooms,int $base,int $light,int $dark,int $lamp) : void{
+		$east = $rooms[$room['neighbors'][5]];
+		$up = $rooms[$room['neighbors'][1]];
+		$eastUp = $rooms[$east['neighbors'][1]];
+		if($by > 0){
+			$this->renderDefaultFloor($c,$bx,$by,$bz,$room['open'][0],$base,$light);
+			$this->renderDefaultFloor($c,$bx+8,$by,$bz,$east['open'][0],$base,$light);
+		}
+		if($up['neighbors'][1] === null) $this->relativeWaterBox($c,$bx,$by,$bz,1,8,1,7,8,6,$base);
+		if($eastUp['neighbors'][1] === null) $this->relativeWaterBox($c,$bx,$by,$bz,8,8,1,14,8,6,$base);
+		for($y=1;$y<=7;++$y){
+			$state = in_array($y,[2,6],true) ? $base : $light;
+			$this->relativeBox($c,$bx,$by,$bz,0,$y,0,0,$y,7,$state);
+			$this->relativeBox($c,$bx,$by,$bz,15,$y,0,15,$y,7,$state);
+			$this->relativeBox($c,$bx,$by,$bz,1,$y,0,15,$y,0,$state);
+			$this->relativeBox($c,$bx,$by,$bz,1,$y,7,14,$y,7,$state);
+		}
+		$this->relativeBox($c,$bx,$by,$bz,2,1,3,2,7,4,$light);
+		$this->relativeBox($c,$bx,$by,$bz,3,1,2,4,7,2,$light);
+		$this->relativeBox($c,$bx,$by,$bz,3,1,5,4,7,5,$light);
+		$this->relativeBox($c,$bx,$by,$bz,13,1,3,13,7,4,$light);
+		$this->relativeBox($c,$bx,$by,$bz,11,1,2,12,7,2,$light);
+		$this->relativeBox($c,$bx,$by,$bz,11,1,5,12,7,5,$light);
+		$this->relativeBox($c,$bx,$by,$bz,5,1,3,5,3,4,$light);
+		$this->relativeBox($c,$bx,$by,$bz,10,1,3,10,3,4,$light);
+		$this->relativeBox($c,$bx,$by,$bz,5,7,2,10,7,5,$light);
+		foreach([[5,5,2,5,7,2],[10,5,2,10,7,2],[5,5,5,5,7,5],[10,5,5,10,7,5]] as [$x0,$y0,$z0,$x1,$y1,$z1]){
+			$this->relativeBox($c,$bx,$by,$bz,$x0,$y0,$z0,$x1,$y1,$z1,$light);
+		}
+		foreach([[6,6,2],[9,6,2],[6,6,5],[9,6,5]] as [$x,$y,$z]) $c->set($bx+$x,$by+$y,$bz+$z,$light);
+		$this->relativeBox($c,$bx,$by,$bz,5,4,3,6,4,4,$light);
+		$this->relativeBox($c,$bx,$by,$bz,9,4,3,10,4,4,$light);
+		foreach([[5,4,2],[5,4,5],[10,4,2],[10,4,5]] as [$x,$y,$z]) $c->set($bx+$x,$by+$y,$bz+$z,$lamp);
+		if($room['open'][3]) $this->relativeBox($c,$bx,$by,$bz,3,1,0,4,2,0,Block::EMPTY_STATE_ID);
+		if($room['open'][2]) $this->relativeBox($c,$bx,$by,$bz,3,1,7,4,2,7,Block::EMPTY_STATE_ID);
+		if($room['open'][4]) $this->relativeBox($c,$bx,$by,$bz,0,1,3,0,2,4,Block::EMPTY_STATE_ID);
+		if($east['open'][3]) $this->relativeBox($c,$bx,$by,$bz,11,1,0,12,2,0,Block::EMPTY_STATE_ID);
+		if($east['open'][2]) $this->relativeBox($c,$bx,$by,$bz,11,1,7,12,2,7,Block::EMPTY_STATE_ID);
+		if($east['open'][5]) $this->relativeBox($c,$bx,$by,$bz,15,1,3,15,2,4,Block::EMPTY_STATE_ID);
+		if($up['open'][3]) $this->relativeBox($c,$bx,$by,$bz,3,5,0,4,6,0,Block::EMPTY_STATE_ID);
+		if($up['open'][2]) $this->relativeBox($c,$bx,$by,$bz,3,5,7,4,6,7,Block::EMPTY_STATE_ID);
+		if($up['open'][4]) $this->relativeBox($c,$bx,$by,$bz,0,5,3,0,6,4,Block::EMPTY_STATE_ID);
+		if($eastUp['open'][3]) $this->relativeBox($c,$bx,$by,$bz,11,5,0,12,6,0,Block::EMPTY_STATE_ID);
+		if($eastUp['open'][2]) $this->relativeBox($c,$bx,$by,$bz,11,5,7,12,6,7,Block::EMPTY_STATE_ID);
+		if($eastUp['open'][5]) $this->relativeBox($c,$bx,$by,$bz,15,5,3,15,6,4,Block::EMPTY_STATE_ID);
+	}
+
+	/** @param array<int, array{grid: array{int, int, int}|null, neighbors: array<int, int|null>, open: array<int, bool>, claimed: bool, source: bool}> $rooms */
+	private function renderDoubleXRoom(PieceCanvas $c,int $bx,int $by,int $bz,array $room,array $rooms,int $base,int $light,int $dark,int $lamp) : void{
+		$east = $rooms[$room['neighbors'][5]];
+		if($by > 0){
+			$this->renderDefaultFloor($c,$bx,$by,$bz,$room['open'][0],$base,$light);
+			$this->renderDefaultFloor($c,$bx+8,$by,$bz,$east['open'][0],$base,$light);
+		}
+		if($room['neighbors'][1] === null) $this->relativeWaterBox($c,$bx,$by,$bz,1,4,1,7,4,6,$base);
+		if($east['neighbors'][1] === null) $this->relativeWaterBox($c,$bx,$by,$bz,8,4,1,14,4,6,$base);
+		foreach([[0,3,0,0,3,7],[15,3,0,15,3,7],[1,3,0,15,3,0],[1,3,7,14,3,7],
+			[0,2,0,0,2,7],[15,2,0,15,2,7],[1,2,0,15,2,0],[1,2,7,14,2,7],
+			[0,1,0,0,1,7],[15,1,0,15,1,7],[1,1,0,15,1,0],[1,1,7,14,1,7],
+			[5,1,0,10,1,4],[6,2,0,9,2,3],[5,3,0,10,3,4]] as [$x0,$y0,$z0,$x1,$y1,$z1]){
+			$this->relativeBox($c,$bx,$by,$bz,$x0,$y0,$z0,$x1,$y1,$z1,$y0 === 2 ? $base : $light);
+		}
+		foreach([[6,2,3],[9,2,3]] as [$x,$y,$z]) $c->set($bx+$x,$by+$y,$bz+$z,$lamp);
+		if($room['open'][3]) $this->relativeBox($c,$bx,$by,$bz,3,1,0,4,2,0,Block::EMPTY_STATE_ID);
+		if($room['open'][2]) $this->relativeBox($c,$bx,$by,$bz,3,1,7,4,2,7,Block::EMPTY_STATE_ID);
+		if($room['open'][4]) $this->relativeBox($c,$bx,$by,$bz,0,1,3,0,2,4,Block::EMPTY_STATE_ID);
+		if($east['open'][3]) $this->relativeBox($c,$bx,$by,$bz,11,1,0,12,2,0,Block::EMPTY_STATE_ID);
+		if($east['open'][2]) $this->relativeBox($c,$bx,$by,$bz,11,1,7,12,2,7,Block::EMPTY_STATE_ID);
+		if($east['open'][5]) $this->relativeBox($c,$bx,$by,$bz,15,1,3,15,2,4,Block::EMPTY_STATE_ID);
+	}
+
+	private function renderWingRoom(PieceCanvas $c,int $bx,int $by,int $bz,int $design,int $base,int $light,int $dark,int $lamp) : void{
+		if($design === 0){
+			for($i=0;$i<4;++$i){
+				$this->relativeBox($c,$bx,$by,$bz,10-$i,3-$i,20-$i,12+$i,3-$i,20,$light);
+			}
+			$this->relativeBox($c,$bx,$by,$bz,7,0,6,15,0,16,$light);
+			$this->relativeBox($c,$bx,$by,$bz,6,0,6,6,3,20,$light);
+			$this->relativeBox($c,$bx,$by,$bz,16,0,6,16,3,20,$light);
+			$this->relativeBox($c,$bx,$by,$bz,7,1,7,7,1,20,$light);
+			$this->relativeBox($c,$bx,$by,$bz,15,1,7,15,1,20,$light);
+			$this->relativeBox($c,$bx,$by,$bz,7,1,6,9,3,6,$light);
+			$this->relativeBox($c,$bx,$by,$bz,13,1,6,15,3,6,$light);
+			$this->relativeBox($c,$bx,$by,$bz,8,1,7,9,1,7,$light);
+			$this->relativeBox($c,$bx,$by,$bz,13,1,7,14,1,7,$light);
+			$this->relativeBox($c,$bx,$by,$bz,9,0,5,13,0,5,$light);
+			$this->relativeBox($c,$bx,$by,$bz,10,0,7,12,0,7,$dark);
+			$this->relativeBox($c,$bx,$by,$bz,8,0,10,8,0,12,$dark);
+			$this->relativeBox($c,$bx,$by,$bz,14,0,10,14,0,12,$dark);
+			for($z=18;$z>=7;$z-=3){
+				$c->set($bx+6,$by+3,$bz+$z,$lamp);
+				$c->set($bx+16,$by+3,$bz+$z,$lamp);
+			}
+			foreach([[10,0,10],[12,0,10],[10,0,12],[12,0,12],[8,3,6],[14,3,6]] as [$x,$y,$z]){
+				$c->set($bx+$x,$by+$y,$bz+$z,$lamp);
+			}
+			foreach([[4,2,4],[18,2,4],[4,2,18],[18,2,18]] as [$x,$y,$z]){
+				$c->set($bx+$x,$by+$y,$bz+$z,$light);
+				$c->set($bx+$x,$by+$y-1,$bz+$z,$lamp);
+				$c->set($bx+$x,$by+$y-2,$bz+$z,$light);
+			}
+			$this->relativeBox($c,$bx,$by,$bz,9,7,20,9,7,20,$light);
+			$this->relativeBox($c,$bx,$by,$bz,13,7,20,13,7,20,$light);
+			$this->relativeBox($c,$bx,$by,$bz,6,0,21,7,4,21,$light);
+			$this->relativeBox($c,$bx,$by,$bz,15,0,21,16,4,21,$light);
+		}else{
+			$this->relativeBox($c,$bx,$by,$bz,9,3,18,13,3,20,$light);
+			$this->relativeBox($c,$bx,$by,$bz,9,0,18,9,2,18,$light);
+			$this->relativeBox($c,$bx,$by,$bz,13,0,18,13,2,18,$light);
+			foreach([9,13] as $x){
+				$c->set($bx+$x,$by+6,$bz+20,$light);
+				$c->set($bx+$x,$by+5,$bz+20,$lamp);
+				$c->set($bx+$x,$by+4,$bz+20,$light);
+			}
+			$this->relativeBox($c,$bx,$by,$bz,7,3,7,15,3,14,$light);
+			foreach([10,12] as $x){
+				$this->relativeBox($c,$bx,$by,$bz,$x,0,10,$x,6,10,$light);
+				$this->relativeBox($c,$bx,$by,$bz,$x,0,12,$x,6,12,$light);
+				$c->set($bx+$x,$by,$bz+10,$lamp);
+				$c->set($bx+$x,$by,$bz+12,$lamp);
+				$c->set($bx+$x,$by+4,$bz+10,$lamp);
+				$c->set($bx+$x,$by+4,$bz+12,$lamp);
+			}
+			foreach([8,14] as $x){
+				$this->relativeBox($c,$bx,$by,$bz,$x,0,7,$x,2,7,$light);
+				$this->relativeBox($c,$bx,$by,$bz,$x,0,14,$x,2,14,$light);
+			}
+			$this->relativeBox($c,$bx,$by,$bz,8,3,8,8,3,13,$dark);
+			$this->relativeBox($c,$bx,$by,$bz,14,3,8,14,3,13,$dark);
+		}
+	}
+
+	private function renderPenthouse(PieceCanvas $c,int $bx,int $by,int $bz,int $base,int $light,int $dark,int $lamp) : void{
+		$this->relativeBox($c,$bx,$by,$bz,2,-1,2,11,-1,11,$light);
+		$this->relativeBox($c,$bx,$by,$bz,0,-1,0,1,-1,11,$base);
+		$this->relativeBox($c,$bx,$by,$bz,12,-1,0,13,-1,11,$base);
+		$this->relativeBox($c,$bx,$by,$bz,2,-1,0,11,-1,1,$base);
+		$this->relativeBox($c,$bx,$by,$bz,2,-1,12,11,-1,13,$base);
+		$this->relativeBox($c,$bx,$by,$bz,0,0,0,0,0,13,$light);
+		$this->relativeBox($c,$bx,$by,$bz,13,0,0,13,0,13,$light);
+		$this->relativeBox($c,$bx,$by,$bz,1,0,0,12,0,0,$light);
+		$this->relativeBox($c,$bx,$by,$bz,1,0,13,12,0,13,$light);
+		for($p=2;$p<=11;$p+=3){
+			$c->set($bx,$by,$bz+$p,$lamp);
+			$c->set($bx+13,$by,$bz+$p,$lamp);
+			$c->set($bx+$p,$by,$bz,$lamp);
+		}
+		$this->relativeBox($c,$bx,$by,$bz,2,0,3,4,0,9,$light);
+		$this->relativeBox($c,$bx,$by,$bz,9,0,3,11,0,9,$light);
+		$this->relativeBox($c,$bx,$by,$bz,4,0,9,9,0,11,$light);
+		foreach([[5,0,8],[8,0,8],[10,0,10],[3,0,10]] as [$x,$y,$z]) $c->set($bx+$x,$by+$y,$bz+$z,$light);
+		$this->relativeBox($c,$bx,$by,$bz,3,0,3,3,0,7,$dark);
+		$this->relativeBox($c,$bx,$by,$bz,10,0,3,10,0,7,$dark);
+		$this->relativeBox($c,$bx,$by,$bz,6,0,10,7,0,10,$dark);
+		foreach([3,10] as $x){
+			foreach([2,5,8] as $z){
+				$this->relativeBox($c,$bx,$by,$bz,$x,0,$z,$x,2,$z,$light);
+			}
+		}
+		$this->relativeBox($c,$bx,$by,$bz,5,0,10,5,2,10,$light);
+		$this->relativeBox($c,$bx,$by,$bz,8,0,10,8,2,10,$light);
+		$this->relativeBox($c,$bx,$by,$bz,6,-1,7,7,-1,8,$dark);
+		$this->relativeBox($c,$bx,$by,$bz,6,-1,3,7,-1,4,Block::EMPTY_STATE_ID);
+	}
+
+	private function box(PieceCanvas $c, int $x0, int $y0, int $z0, int $x1, int $y1, int $z1, int $state) : void{
+		$c->fill($x0, $y0, $z0, $x1, $y1, $z1, $state);
+	}
+
+	private function baseState() : int{
+		return VanillaBlocks::PRISMARINE()->getStateId();
 	}
 }

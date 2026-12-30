@@ -62,6 +62,12 @@ final class StructurePlacer{
 			}
 		}
 		$water = VanillaBlocks::WATER()->getStateId();
+		$floodKeepStates = [
+			$water,
+			VanillaBlocks::ICE()->getStateId(),
+			VanillaBlocks::PACKED_ICE()->getStateId(),
+			VanillaBlocks::BLUE_ICE()->getStateId(),
+		];
 		$planks = VanillaBlocks::OAK_PLANKS()->getStateId();
 		$wet = [];
 		$mineshaftRandoms = [];
@@ -104,6 +110,10 @@ final class StructurePlacer{
 				}elseif(($piece->flags & PlacedPiece::KEEP_AIR) !== 0 && $id === Block::EMPTY_STATE_ID){
 					continue;
 				}elseif(($piece->flags & PlacedPiece::FLOOD) !== 0 && $id === Block::EMPTY_STATE_ID && $wy <= self::SEA_LEVEL){
+					$existing = $chunk->getBlockStateId($wx & 15, $wy, $wz & 15);
+					if(in_array($existing, $floodKeepStates, true)){
+						continue;
+					}
 					$id = $water;
 				}
 				if($wy >= $this->minY && $wy <= $this->maxY){
