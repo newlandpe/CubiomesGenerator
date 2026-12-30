@@ -193,6 +193,6 @@ abstract class AbstractCubiomesGenerator extends Generator{
 				return $this->placer->place($chunk, $chunkX, $chunkZ, $pieces);
 			}
 		}
-		return [];
+		return ["minecarts" => [], "spawners" => []];
 	}
 }
