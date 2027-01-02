@@ -29,7 +29,7 @@ jobs:
           sparse-checkout-cone-mode: false
 
       - name: Build CubiomesGenerator.phar
-        uses: newlandpe/pmmp-phar-action@2e416a12c35c21cf28f2d018adcae33babd9bf87
+        uses: newlandpe/pmmp-phar-action@69ae9203b9d101d014e25d5d594235bdb171ebdb
         with:
           pmmp-repo: axolotl-pm
 
